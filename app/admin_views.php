@@ -7,8 +7,10 @@ function admin_shell(string $title, ?array $user, callable $render, string $sect
     unset($_SESSION['flash']);
     ?>
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= e($title) ?> | CRM · <?= BRAND ?></title><link rel="icon" href="/assets/flame.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/store.css"><link rel="stylesheet" href="/assets/crm.css"><?php if ($section === '' && $user): ?><script src="/assets/crm.js" defer></script><?php endif ?></head>
+<html lang="ru" data-bs-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title><?= e($title) ?> | CRM · <?= BRAND ?></title><link rel="icon" href="/assets/flame.svg" type="image/svg+xml">
+<?php if ($user): ?><link rel="stylesheet" href="/assets/vendor/tabler-1.8.2.min.css"><?php endif ?>
+<link rel="stylesheet" href="/assets/store.css"><link rel="stylesheet" href="/assets/crm.css"><?php if ($section === '' && $user): ?><script src="/assets/crm.js" defer></script><?php endif ?></head>
 <body class="crm">
 <a class="skip" href="#main">К содержанию</a>
 <header class="crm-header"><div class="wrapper"><?= brand() ?>
@@ -38,24 +40,24 @@ function admin_dashboard(): void
     $utc = new DateTimeZone('UTC');
     $days = ['Сегодня' => $local, 'За 7 дней' => $local->modify('-6 days'), 'За 30 дней' => $local->modify('-29 days')];
     ?>
-<div class="crm-metrics">
+<div class="row row-cards crm-metrics">
 <?php foreach ($labels as $key => $label): ?>
-<a class="panel metric" href="/crm/orders/?status=<?= e($key) ?>"><span><?= e($label) ?></span><strong<?= $key === 'new' ? ' data-new-orders aria-live="polite"' : '' ?>><?= (int) ($counts[$key] ?? 0) ?></strong></a>
+<div class="col-6 col-lg-3"><a class="card card-link h-100" href="/crm/orders/?status=<?= e($key) ?>"><div class="card-body metric"><span><?= e($label) ?></span><strong<?= $key === 'new' ? ' data-new-orders aria-live="polite"' : '' ?>><?= (int) ($counts[$key] ?? 0) ?></strong></div></a></div>
 <?php endforeach ?></div>
 <h2>Продажи</h2>
-<div class="crm-metrics">
+<div class="row row-cards crm-metrics">
 <?php foreach ($days as $label => $date):
     $since = $date->setTimezone($utc)->format('Y-m-d H:i:s');
     $report = row("SELECT SUM(total) AS revenue, COUNT(*) AS quantity, AVG(total) AS average FROM orders WHERE status = 'delivered' AND payment_status = 'paid' AND fulfilled >= ?", [$since]);
     ?>
-<div class="panel metric"><span><?= e($label) ?></span><strong><?= money((int) $report['revenue']) ?></strong>
-<small><?= (int) $report['quantity'] ?> заказов · средний чек <?= money((int) round($report['average'] ?? 0)) ?></small></div>
+<div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body metric"><span><?= e($label) ?></span><strong><?= money((int) $report['revenue']) ?></strong>
+<small><?= (int) $report['quantity'] ?> заказов · средний чек <?= money((int) round($report['average'] ?? 0)) ?></small></div></div></div>
 <?php endforeach ?>
 <?php
 $visits = (int) query("SELECT COALESCE(SUM(sessions), 0) FROM visits WHERE day >= date('now', '+3 hours', '-29 days')")->fetchColumn();
 $orders = (int) query("SELECT COUNT(*) FROM orders WHERE source IN ('quick', 'basket') AND created >= ?", [$since])->fetchColumn();
 ?>
-<div class="panel metric"><span>Заказы / сессии главной · 30 дней</span><strong><?= $visits ? e(number_format(100 * $orders / $visits, 1, ',')) . '%' : '—' ?></strong><small><?= $orders ?> заказа · <?= $visits ?> сессий</small></div>
+<div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body metric"><span>Заказы / сессии главной · 30 дней</span><strong><?= $visits ? e(number_format(100 * $orders / $visits, 1, ',')) . '%' : '—' ?></strong><small><?= $orders ?> заказа · <?= $visits ?> сессий</small></div></div></div>
 </div>
 <div class="split">
 <section class="panel"><h2>Популярные блюда · 30 дней</h2>
@@ -150,7 +152,7 @@ function order_table(array $orders): void
         return;
     }
     ?>
-<div class="table-wrap" tabindex="0" role="region" aria-label="Таблица заказов"><table>
+<div class="table-responsive table-wrap" tabindex="0" role="region" aria-label="Таблица заказов"><table>
 <thead><tr><th>Заказ</th><th>Дата, МСК</th><th>Клиент</th><th>Статус</th><th>Оплата</th><th>Сумма</th><th>Источник</th></tr></thead>
 <tbody><?php foreach ($orders as $order): ?><tr>
 <td><a href="/crm/orders/?id=<?= $order['id'] ?>">№ <?= $order['id'] ?></a></td><td><?= e(local_date($order['created'])) ?></td><td><?= e($order['customer_name']) ?></td>

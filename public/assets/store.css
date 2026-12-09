@@ -216,4 +216,9 @@ input[type=checkbox] { width: 19px; height: 19px; min-height: auto; margin: 2px 
         .section-header { animation: reveal-head linear both; animation-timeline: view(); animation-range: entry 0% cover 24%; }
         @keyframes reveal-head { from { opacity: .7; translate: 0 12px; } to { opacity: 1; translate: 0 0; } }
     }
+    @media (min-width: 760px) and (prefers-reduced-motion: no-preference) {
+        .hero { view-timeline-name: --hero-scroll; }
+        .hero-photo { animation: shift-hero linear both; animation-timeline: --hero-scroll; animation-range: exit 0% exit 100%; }
+        @keyframes shift-hero { from { translate: 0; } to { translate: 0 12%; } }
+    }
 }

@@ -120,6 +120,8 @@ $admin = new Browser();
 $admin->request('/crm/login/', 303, ['csrf' => field($login, 'csrf'), 'username' => 'test.admin', 'password' => $password]);
 [$dashboard] = $admin->request('/crm/');
 check(str_contains($dashboard, 'Популярные блюда') && str_contains($dashboard, 'сессий'), 'Dashboard');
+preg_match('~href="(/assets/vendor/tabler-[^"]+\.css)"~', $dashboard, $theme);
+check(isset($theme[1]) && str_contains($admin->request($theme[1])[0], '.row-cards{'), 'CRM theme loads');
 [$csv, $headers] = $admin->request('/crm/export/?status=confirmed');
 check(str_contains($headers, 'text/csv') && str_contains($csv, "'=2+2") && str_contains($csv, 'Тестовый адрес QA'), 'CSV export / formula protection');
 $adminCsrf = field($dashboard, 'csrf');

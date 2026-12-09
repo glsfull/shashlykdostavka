@@ -4,7 +4,9 @@
 .crm-main { padding: 14px 0 46px; }
 .crm-main h1 { margin-bottom: 20px; }
 .crm-main h2 { font-size: 1.65rem; }
-.crm-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 188px), 1fr)); gap: 12px; margin-bottom: 22px; }
+.crm-metrics { --tblr-gutter-x: 12px; --tblr-gutter-y: 12px; margin-bottom: 22px; }
+.crm-metrics .card-body { padding: clamp(10px, 2vw, 18px); }
+.crm-metrics .card-link:hover { border-color: var(--hot); }
 .metric { display: grid; gap: 5px; text-decoration: none; }
 .metric strong { font: 700 1.8rem var(--display); color: var(--hot); }
 .metric span, .metric small { color: var(--muted); }
