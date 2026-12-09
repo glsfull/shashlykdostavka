@@ -269,8 +269,10 @@ check(payment_link($cardOrder, static function (string $path, array $payload) us
 }) === $confirmation, 'Card checkout receives payment link');
 
 $recover = new Browser();
-[$account] = $recover->request('/kabinet/');
+[$account, $accountHeaders] = $recover->request('/kabinet/');
 check(str_contains($account, 'smart-captcha') && !str_contains($account, 'Заказ №1'), 'Anonymous recovery form');
+check(str_contains($accountHeaders, "style-src-elem 'self' 'unsafe-inline'")
+    && !str_contains($productHeaders, 'unsafe-inline'), 'Allow SmartCaptcha styles only on the customer account');
 $recover->request('/kabinet/sms/', 303, ['csrf' => field($account, 'csrf'), 'consent' => '1', 'phone' => '79990000001']);
 check(str_contains($recover->request('/kabinet/')[0], 'пройдите проверку'), 'SMS requires CAPTCHA');
 $code = '';

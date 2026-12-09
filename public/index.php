@@ -13,7 +13,9 @@ header('Referrer-Policy: no-referrer');
 header('Permissions-Policy: geolocation=(self), camera=(), microphone=()');
 $imageCdn = menu_cdn() ? ' https://cdn.jsdelivr.net' : '';
 $captcha = $path === '/kabinet/' ? ' https://smartcaptcha.cloud.yandex.ru' : '';
-header("Content-Security-Policy: default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' https://mc.yandex.ru https://*.google-analytics.com data:$imageCdn; frame-src https://yandex.ru$captcha; script-src 'self' https://mc.yandex.ru https://www.googletagmanager.com$captcha; connect-src 'self' https://mc.yandex.ru https://*.google-analytics.com https://*.analytics.google.com$captcha");
+// SmartCaptcha inserts style elements when rendering the SMS sign-in widget.
+$captchaStyles = $captcha !== '' ? "; style-src-elem 'self' 'unsafe-inline'" : '';
+header("Content-Security-Policy: default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' https://mc.yandex.ru https://*.google-analytics.com data:$imageCdn; frame-src https://yandex.ru$captcha; script-src 'self' https://mc.yandex.ru https://www.googletagmanager.com$captcha; connect-src 'self' https://mc.yandex.ru https://*.google-analytics.com https://*.analytics.google.com$captcha$captchaStyles");
 
 try {
     if ($method === 'POST' && $path === '/payment/webhook/') {
