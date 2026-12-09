@@ -1,7 +1,8 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/orders.php';
+require_once __DIR__ . '/customer.php';
+require_once __DIR__ . '/articles.php';
 
 const PAGES = [
     '/dostavka/' => ['Доставка и оплата шашлыка в Москве', 'Зоны доставки, минимальный заказ и способы оплаты на сайте «Шашлык доставка».'],
@@ -38,8 +39,7 @@ function messengers(array $settings): string
     $wa = 'https://wa.me/79969771843?text=' . rawurlencode('Здравствуйте! Хочу заказать шашлык.');
     $tg = $settings['telegram_username'] ?? '';
     return '<a class="icon whatsapp" target="_blank" rel="noopener" href="' . e($wa) . '" aria-label="Написать в WhatsApp">' . svg('whatsapp') . '</a>' .
-        ($tg !== '' ? '<a class="icon telegram" target="_blank" rel="noopener" href="https://t.me/' . e($tg) . '" aria-label="Написать в Telegram">' . svg('telegram') . '</a>' :
-        '<a class="icon telegram" href="/kontakty/#telegram" aria-label="Telegram — информация о подключении">' . svg('telegram') . '</a>');
+        '<a class="icon telegram" target="_blank" rel="noopener" href="https://t.me/' . e($tg ?: TEL) . '" aria-label="Написать в Telegram">' . svg('telegram') . '</a>';
 }
 
 function brand(): string
@@ -52,17 +52,15 @@ function web_page(string $path, string $title, string $description, string $main
     $settings = settings();
     $canonical = origin($path);
     $active = static fn(string $link): string => str_starts_with($path, $link) ? ' aria-current="page"' : '';
-    $index = config('indexing_enabled') && !$noindex;
+    $index = indexing_enabled() && !$noindex;
     $image = $schema['image'] ?? origin('/assets/hero.webp');
     $message = $_SESSION['flash'] ?? '';
     unset($_SESSION['flash']);
     $business = ['@type' => 'Restaurant', '@id' => origin('/#restaurant'), 'name' => BRAND, 'url' => origin('/'),
         'telephone' => TEL, 'servesCuisine' => 'Блюда на углях', 'image' => origin('/assets/hero.webp'),
         'areaServed' => ['Москва', 'Ближнее Подмосковье'], 'hasMenu' => origin('/menu/'), 'priceRange' => '₽₽'];
-    if (!empty($settings['business_address'])) {
-        $business['address'] = ['@type' => 'PostalAddress', 'streetAddress' => $settings['business_address'],
-            'addressLocality' => 'Москва', 'addressCountry' => 'RU'];
-    }
+    $business['address'] = ['@type' => 'PostalAddress', 'streetAddress' => showroom($settings),
+        'addressLocality' => 'Москва', 'addressCountry' => 'RU'];
     $graph = [$business];
     if ($schema) {
         $graph[] = $schema;
@@ -105,27 +103,31 @@ function web_page(string $path, string $title, string $description, string $main
 <meta property="og:image" content="<?= e($image) ?>">
 <meta property="og:url" content="<?= e($canonical) ?>">
 <link rel="icon" href="/assets/flame.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/store.css">
+<link rel="stylesheet" href="/assets/store.css?v=3">
 <?php if ($path === '/'): ?><link rel="preload" href="/assets/hero.webp" as="image" fetchpriority="high"><?php endif ?>
-<script src="/assets/store.js?v=2" defer></script>
+<script src="/assets/store.js?v=3" defer></script>
+<?php if ($path === '/kabinet/' && customer_phone() === '' && sms_login_enabled($settings)): ?>
+<script src="https://smartcaptcha.cloud.yandex.ru/captcha.js" defer></script>
+<?php endif ?>
 <script type="application/ld+json"><?= json_encode(['@context' => 'https://schema.org', '@graph' => $graph], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE) ?></script>
 </head>
 <body>
 <a class="skip" href="#main">К содержанию</a>
 <header class="site-header">
+<div class="header-strip"><div class="wrapper">
+<a href="/kontakty/"><?= svg('pin') ?> <span><?= e(showroom($settings)) ?></span></a>
+<div><a href="tel:<?= TEL ?>"><?= PHONE ?></a><span class="hours"><i></i><?= e(($settings['hours'] ?? '') ?: 'На связи') ?></span></div>
+</div></div>
 <div class="wrapper header-inner">
 <?= brand() ?>
 <button class="nav-toggle icon" type="button" aria-controls="nav" aria-expanded="false" aria-label="Меню"><?= svg('menu') ?></button>
 <nav id="nav" aria-label="Основное меню">
 <a href="/menu/"<?= $active('/menu/') ?>>Меню</a>
 <a href="/dostavka/"<?= $active('/dostavka/') ?>>Доставка</a>
-<a href="/o-kompanii/"<?= $active('/o-kompanii/') ?>>О нас</a>
+<a href="/blog/"<?= $active('/blog/') ?>>Блог</a>
 <a href="/kontakty/"<?= $active('/kontakty/') ?>>Контакты</a>
+<a href="/kabinet/"<?= $active('/kabinet/') ?>>Мои заказы</a>
 </nav>
-<div class="header-contact">
-<a class="phone" href="tel:<?= TEL ?>"><span class="phone-icon"><?= svg('phone') ?></span><span><?= PHONE ?></span></a>
-<span class="hours"><i></i><?= e($settings['hours'] ?? 'Связаться с нами') ?></span>
-</div>
 <div class="header-social"><?= messengers($settings) ?></div>
 <a class="button header-order" href="/korzina/" aria-label="Заказать, открыть корзину"><?= svg('bag') ?><span>Заказать</span><?php if (!empty($_SESSION['basket'])): ?><small><?= (int) array_sum($_SESSION['basket']) ?></small><?php endif ?></a>
 </div>
@@ -135,11 +137,15 @@ function web_page(string $path, string $title, string $description, string $main
 <?= $main ?>
 </main>
 <footer class="site-footer">
+<div class="wrapper footer-contact">
+<div><strong>Есть вопрос по заказу?</strong><span><?= e(showroom($settings)) ?></span></div>
+<a class="footer-phone" href="tel:<?= TEL ?>"><?= PHONE ?></a><div class="social"><?= messengers($settings) ?></div>
+</div>
 <div class="wrapper footer-grid">
-<div><?= brand() ?><p>Шашлык и сеты с доставкой по Москве</p><div class="social"><?= messengers($settings) ?></div></div>
-<div><a href="/menu/">Меню</a><a href="/dostavka/">Доставка и оплата</a><a href="/blog/">Блог</a><a href="/o-kompanii/">О компании</a></div>
-<div><a href="tel:<?= TEL ?>"><?= PHONE ?></a><a href="/kontakty/">Контакты</a><?= review_widget($settings) ?><a href="/otzyvy/">Оставить отзыв</a></div>
-<div><a href="/privacy/">Конфиденциальность</a><a href="/oferta/">Оферта</a><a href="/terms/">Пользовательское соглашение</a><?php if ($meter || $ga): ?><button type="button" class="text-button" data-analytics-toggle>Настройки аналитики</button><?php endif ?></div>
+<div><?= brand() ?><p>Шашлык и сеты с доставкой по Москве</p></div>
+<div><strong>Меню и доставка</strong><a href="/menu/">Меню</a><a href="/dostavka/">Доставка и оплата</a><a href="/kabinet/">Мои заказы</a><a href="/blog/">Блог</a></div>
+<div><strong>О компании</strong><a href="/o-kompanii/">О нас</a><a href="/kontakty/">Контакты</a><?= review_widget($settings) ?><a href="/otzyvy/">Оставить отзыв</a></div>
+<div><strong>Документы</strong><a href="/privacy/">Конфиденциальность</a><a href="/oferta/">Оферта</a><a href="/terms/">Пользовательское соглашение</a><?php if ($meter || $ga): ?><button type="button" class="text-button" data-analytics-toggle>Настройки аналитики</button><?php endif ?></div>
 </div>
 <?php if ($meter || $ga): ?><aside class="analytics-consent" id="analytics-consent" hidden aria-label="Настройки аналитики"><p>Разрешить аналитику посещений? <a href="/privacy/">Конфиденциальность</a></p><button class="button" type="button" data-consent="yes">Разрешить</button> <button class="button outline" type="button" data-consent="no">Отклонить</button></aside><?php endif ?>
 </footer>
@@ -230,7 +236,9 @@ function delivery_questions(): array
     return [
         'Куда вы доставляете?' => 'В Москву в пределах МКАД и часть ближнего Подмосковья. Проверьте перечень районов и уточните адрес у менеджера.',
         'Как узнать время доставки?' => 'Менеджер свяжется после оформления и подтвердит актуальное время для вашего адреса.',
-        'Как оплатить заказ?' => payment_enabled() ? 'При получении или онлайн на защищённой странице ЮKassa.' : 'Оплата при получении. Менеджер подтвердит сумму при звонке.',
+        'Как оплатить заказ?' => implode(', ', payment_methods()) . '. Доступные способы указаны в корзине.',
+        'Как получить скидку на первый заказ?' => 'Введите ' . PROMO . ' в корзине или в форме быстрого заказа. Скидка 10% действует на блюда, доставка оплачивается отдельно.',
+        'Где посмотреть статус заказа?' => 'После оформления откройте «Мои заказы». Чтобы вернуться к истории с другого устройства, войдите по номеру телефона, если подключён вход по СМС.',
     ];
 }
 

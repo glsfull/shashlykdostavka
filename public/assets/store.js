@@ -20,12 +20,19 @@ document.addEventListener('keydown', (event) => {
 const checkout = document.querySelector('[data-checkout]');
 if (checkout) {
     const zone = checkout.querySelector('[name=zone]');
+    const promo = checkout.querySelector('[name=promo]');
+    const preview = checkout.querySelector('[data-promo-preview]');
     const total = checkout.querySelector('[data-checkout-total]');
     const formatter = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 0 });
     const calculate = () => {
-        total.value = formatter.format(Number(checkout.dataset.subtotal) + Number(zone.selectedOptions[0]?.dataset.fee || 0));
+        const subtotal = Number(checkout.dataset.subtotal);
+        const hasPromo = promo.value.trim().toUpperCase() === preview.dataset.promo;
+        const discount = hasPromo ? Math.round(subtotal * Number(preview.dataset.percent) / 100) : 0;
+        preview.hidden = !hasPromo;
+        total.value = formatter.format(subtotal - discount + Number(zone.selectedOptions[0]?.dataset.fee || 0));
     };
     zone.addEventListener('change', calculate);
+    promo.addEventListener('input', calculate);
     calculate();
 }
 
@@ -55,42 +62,40 @@ if (geo && 'geolocation' in navigator) {
 }
 
 const video = document.querySelector('.hero-video');
-const motion = document.querySelector('.motion-control');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-let paused = false;
-if (video && motion) {
-    const start = () => {
-        if (reduced.matches || navigator.connection?.saveData || paused || !video.dataset.src) return;
-        video.src ||= video.dataset.src;
-        video.play().then(() => {
-            video.classList.add('playing');
-            motion.hidden = false;
-        }).catch(() => {});
+if (video && 'IntersectionObserver' in window) {
+    let finished = false;
+    let timer;
+    const finish = () => {
+        finished = true;
+        clearTimeout(timer);
+        video.pause();
+        video.classList.remove('playing');
+        observer.disconnect();
     };
     const observer = new IntersectionObserver(([entry]) => {
-        if (entry.isIntersecting) start();
-        else video.pause();
+        if (finished || reduced.matches || navigator.connection?.saveData) return;
+        if (entry.isIntersecting && !video.src) {
+            video.src = video.dataset.src;
+            video.play().then(() => {
+                if (finished) return;
+                video.classList.add('playing');
+                timer = setTimeout(finish, 4700);
+            }).catch(finish);
+        } else if (!entry.isIntersecting && video.src) {
+            finish();
+        }
     });
     const defer = () => {
+        if (finished || reduced.matches) return;
         if ('requestIdleCallback' in window) requestIdleCallback(() => observer.observe(video));
         else setTimeout(() => observer.observe(video), 300);
     };
     if (document.readyState === 'complete') defer();
     else window.addEventListener('load', defer, {once: true});
-    motion.addEventListener('click', () => {
-        paused = !paused;
-        if (paused) video.pause();
-        else start();
-        motion.textContent = paused ? 'Включить анимацию' : 'Остановить анимацию';
-    });
     reduced.addEventListener('change', () => {
-        if (reduced.matches) {
-            video.pause();
-            video.classList.remove('playing');
-            motion.hidden = true;
-        } else {
-            start();
-        }
+        if (reduced.matches && video.src) finish();
+        else defer();
     });
 }
 

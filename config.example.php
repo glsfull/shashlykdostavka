@@ -7,7 +7,7 @@ return [
     // Store config.local.php and var/ alongside public/, outside the document root.
     'orders_enabled' => false,
     'indexing_enabled' => false,
-    'email' => 'Glsfill@ya.ru',
+    'email' => 'glsfull@ya.ru',
     'sender' => 'orders@shashlykdostavka.ru',
     'payment_shop' => '',
     'payment_secret' => '',

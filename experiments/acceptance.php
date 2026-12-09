@@ -65,6 +65,8 @@ $buyer = new Browser();
 query("INSERT INTO settings (name, value) VALUES ('metrika', '12345678')");
 [$home] = $buyer->request('/');
 check(str_contains($home, 'FAQPage') && str_contains($home, 'Доставляем по Москве?'), 'Home and FAQ');
+check(str_contains($home, '−10% на первый заказ') && str_contains($home, 'Волжский бульвар')
+    && str_contains($home, 'https://t.me/+79969771843') && !str_contains($home, 'motion-control'), 'Homepage follow-up');
 check(str_contains($buyer->request('/robots.txt')[0], 'Sitemap:'), 'Launch robots');
 [$sitemap] = $buyer->request('/sitemap.xml');
 $links = simplexml_load_string($sitemap);
@@ -74,6 +76,13 @@ foreach ($links->url as $link) {
     [$body] = $buyer->request($url);
     check(substr_count($body, '<h1>') === 1 && str_contains($body, 'name="description"')
         && str_contains($body, 'rel="canonical"'), 'Public metadata ' . $url);
+    if (str_starts_with($url, '/blog/') && $url !== '/blog/') {
+        check(substr_count($body, '<figure class="article-figure">') >= 5
+            && preg_match('/[7-9] мин чтения/u', $body), 'Illustrations and reading time ' . $url);
+    }
+    if (str_starts_with($url, '/blyuda/')) {
+        check(str_contains($body, 'Пищевая ценность') && str_contains($body, 'Углеводы, г'), 'Dish nutrition ' . $url);
+    }
 }
 $buyer->request('/unknown-page/', 404);
 $buyer->request('/menu', 301);
@@ -94,7 +103,8 @@ $buyer->request('/basket/add/', 303, ['csrf' => $csrf, 'product' => 1]);
 check(str_contains($basket, '2 490 ₽'), 'Cart subtotal');
 $form = [
     'key' => field($basket, 'key'), 'csrf' => $csrf, 'name' => '=2+2', 'phone' => '79990000001', 'zone' => 1,
-    'address' => 'Тестовый адрес QA', 'payment' => 'cash', 'consent' => '1',
+    'address' => 'Тестовый адрес QA', 'house' => '21/1', 'apartment' => '15', 'entrance' => 'Б',
+    'floor' => '4', 'intercom' => '#10', 'payment' => 'cash', 'consent' => '1',
 ];
 [, $accepted] = $buyer->request('/checkout/', 303, $form);
 [, $replayed] = $buyer->request('/checkout/', 303, $form);
@@ -111,8 +121,10 @@ check((bool) preg_match('~Location: (/zakaz/([a-f0-9]{48})/)~i', $permalink, $pa
     && !str_contains($confirmation, $parts[2]), 'Tracking token absent on analytics-enabled receipt');
 $tracking = $parts[1];
 [$body] = $buyer->request($tracking);
-check(str_contains($body, 'Новый') && str_contains($body, '2 880 ₽') && !str_contains($body, $form['address'])
+check(str_contains($body, 'aria-current="step">Заказ получен') && str_contains($body, '2 880 ₽') && !str_contains($body, $form['address'])
     && !str_contains($body, 'data-metrika='), 'Checkout total and private tracking page');
+check(str_contains($buyer->request('/kabinet/')[0], 'Заказ №1')
+    && !str_contains((new Browser())->request('/kabinet/')[0], 'Заказ №1'), 'Checkout grants device session access only');
 
 $buyer->request('/checkout/', 303, [
     'key' => field($product, 'key'), 'csrf' => $csrf, 'name' => 'Быстрый', 'phone' => '79990000002',
@@ -133,9 +145,9 @@ check(str_contains($orderList, '№ 2') && !str_contains($orderList, '№ 1'), '
 $managerCsrf = field($order, 'csrf');
 $update = ['id' => 1, 'csrf' => $managerCsrf, 'address' => $form['address'], 'comment' => 'Проверка', 'old_status' => 'new'];
 $manager->request('/crm/orders/', 303, $update + ['status' => 'delivered']);
-check(str_contains($buyer->request($tracking)[0], 'Новый'), 'Invalid transition rejected');
+check(str_contains($buyer->request($tracking)[0], 'aria-current="step">Заказ получен'), 'Invalid transition rejected');
 $manager->request('/crm/orders/', 303, $update + ['status' => 'confirmed']);
-check(str_contains($buyer->request($tracking)[0], 'Подтверждён'), 'CRM status reflected for buyer');
+check(str_contains($buyer->request($tracking)[0], 'aria-current="step">Принят'), 'CRM status reflected for buyer');
 $manager->request('/crm/inquiries/', 303, ['csrf' => $managerCsrf, 'id' => 1, 'approved' => 1]);
 check(str_contains($buyer->request('/otzyvy/')[0], '&lt;script&gt;QA&lt;/script&gt;'), 'Moderation and XSS escaping');
 $manager->request('/crm/clients/', 303, ['csrf' => $managerCsrf, 'id' => 1]);
@@ -149,20 +161,26 @@ check(str_contains($dashboard, 'Популярные блюда') && str_contain
 preg_match('~href="(/assets/vendor/tabler-[^"]+\.css)"~', $dashboard, $theme);
 check(isset($theme[1]) && str_contains($admin->request($theme[1])[0], '.row-cards{'), 'CRM theme loads');
 [$csv, $headers] = $admin->request('/crm/export/?status=confirmed');
-check(str_contains($headers, 'text/csv') && str_contains($csv, "'=2+2") && str_contains($csv, 'Тестовый адрес QA'), 'CSV export / formula protection');
+check(str_contains($headers, 'text/csv') && str_contains($csv, "'=2+2")
+    && str_contains($csv, 'Тестовый адрес QA, д. 21/1, кв./оф. 15, подъезд Б, этаж 4, домофон #10'), 'CSV export / formula protection');
 $adminCsrf = field($dashboard, 'csrf');
 $admin->request('/crm/settings/', 303, [
     'csrf' => $adminCsrf, 'yandex_badge' => '<iframe src="https://yandex.ru/sprav/widget/rating-badge/123456789?type=rating"></iframe>',
-    'metrika' => '<script>ym(12345678, "init", {});</script>', 'ga' => 'G-QA001ME',
+    'metrika' => '<script>ym(12345678, "init", {});</script>', 'ga' => "<script>gtag('config', 'G-QA001ME');</script>",
 ]);
 [$body] = $buyer->request('/');
-check(str_contains($body, 'data-metrika="12345678"') && str_contains($body, 'rating-badge/123456789?type=rating'), 'Allowlisted review badge and analytics');
+check(str_contains($body, 'data-metrika="12345678"') && str_contains($body, 'data-ga="G-QA001ME"')
+    && str_contains($body, 'rating-badge/123456789?type=rating'), 'Allowlisted review badge and analytics');
 check(!str_contains($buyer->request($tracking)[0], 'data-metrika'), 'Analytics excluded on private URL');
 $admin->request('/crm/products/', 303, [
     'csrf' => $adminCsrf, 'id' => 1, 'name' => 'Тестовый сет', 'category' => 'sety', 'meat' => 'assorti', 'marinade' => 'mix',
     'weight' => '1 200 г', 'price' => '2390', 'image' => 'set', 'description' => 'Описание', 'available' => '',
+    'detail' => 'Подробности <script>QA</script>', 'composition' => 'Состав QA', 'energy' => '230',
+    'protein' => '16,5', 'fat' => '10', 'carbs' => '5',
 ]);
-check(str_contains($buyer->request('/blyuda/mangal-set/')[0], 'OutOfStock'), 'Stop-list updates storefront');
+$updatedDish = $buyer->request('/blyuda/mangal-set/')[0];
+check(str_contains($updatedDish, 'OutOfStock') && str_contains($updatedDish, 'Подробности &lt;script&gt;QA&lt;/script&gt;')
+    && str_contains($updatedDish, '<dd>16,5</dd>'), 'CRM dish details, stop-list and escaped content');
 check(str_contains($admin->request('/crm/orders/?id=1')[0], 'Большой мангал'), 'Existing order snapshot survives product edit');
 
 $messages = [];
@@ -199,6 +217,77 @@ check(str_contains($returnHeaders, 'Location: /zakaz/gotovo/2/'), 'Paid return o
 [$paidReceipt] = $buyer->request('/zakaz/gotovo/2/');
 check(str_contains($paidReceipt, '&quot;purchase&quot;') && !str_contains($paidReceipt, $pending['token']), 'Paid event has no tracking token');
 $buyer->request($onlineTracking);
+
+foreach (['confirmed' => 'cooking', 'cooking' => 'courier_wait', 'courier_wait' => 'delivery', 'delivery' => 'delivered'] as $from => $to) {
+    $manager->request('/crm/orders/', 303, ['old_status' => $from, 'status' => $to] + $update);
+    check(str_contains($buyer->request($tracking)[0], 'aria-current="step">' . CUSTOMER_STATUS[$to]), 'Customer progression ' . $to);
+}
+
+$integration = [
+    'csrf' => $adminCsrf, 'checkout_settings' => '1', 'email' => 'glsfull@ya.ru', 'orders_enabled' => '1',
+    'payment_shop' => '123456', 'payment_secret' => 'qa-secret-never-render', 'receipt_vat_code' => '1',
+    'payment_card' => '1', 'payment_sbp' => '1', 'sms_secret' => 'qa-sms-secret',
+    'captcha_sitekey' => 'ysc1_test_key', 'captcha_secret' => 'qa-captcha-secret',
+];
+$admin->request('/crm/settings/', 303, $integration);
+check(str_contains($buyer->request('/robots.txt')[0], 'Disallow: /')
+    && str_contains($buyer->request('/')[0], 'noindex,follow'), 'CRM indexing switch disables crawling and page indexing');
+$admin->request('/crm/settings/', 303, ['indexing_enabled' => '1', 'payment_secret' => ''] + $integration);
+[$integrationPage] = $admin->request('/crm/settings/');
+check(!str_contains($integrationPage, $integration['payment_secret']) && !str_contains($integrationPage, $integration['sms_secret'])
+    && str_contains($integrationPage, 'Заменить сохранённый ключ ЮKassa'), 'Write-only secrets survive unrelated changes');
+
+$buyer->request('/basket/add/', 303, ['csrf' => $csrf, 'product' => 6]);
+[$basket] = $buyer->request('/korzina/');
+check(str_contains($basket, 'value="card"') && str_contains($basket, 'value="sbp"'), 'Configured payment choices');
+$promoOrder = ['key' => field($basket, 'key'), 'phone' => '79990000003', 'payment' => 'sbp', 'name' => '', 'promo' => 'new10'] + $form;
+$buyer->request('/checkout/', 303, $promoOrder);
+$newOrder = row('SELECT * FROM orders WHERE customer_phone = ?', ['+79990000003']);
+check($newOrder && $newOrder['discount'] === 389 && $newOrder['total'] === 3891 && $newOrder['house'] === '21/1'
+    && $newOrder['customer_name'] === '', 'Promo, full address, payment choice and simplified checkout');
+payment_link($newOrder, static function (string $path, array $payload) use ($paymentRef, $confirmation): array {
+    check($payload['payment_method_data']['type'] === 'sbp' && $payload['amount']['value'] === '3891.00'
+        && $payload['receipt']['items'][0]['amount']['value'] === '3501.00', 'SBP and discounted receipt');
+    return ['id' => str_replace('10101010', '20202020', $paymentRef), 'confirmation' => ['confirmation_url' => $confirmation]];
+});
+$buyer->request('/basket/add/', 303, ['csrf' => $csrf, 'product' => 6]);
+[$basket] = $buyer->request('/korzina/');
+$buyer->request('/checkout/', 303, ['key' => field($basket, 'key')] + $promoOrder);
+check(str_contains($buyer->request('/korzina/')[0], 'Промокод действует на первый заказ.')
+    && (int) query('SELECT COUNT(*) FROM orders WHERE customer_phone = ?', ['+79990000003'])->fetchColumn() === 1, 'Promo cannot be reused');
+
+$recover = new Browser();
+[$account] = $recover->request('/kabinet/');
+check(str_contains($account, 'smart-captcha') && !str_contains($account, 'Заказ №1'), 'Anonymous recovery form');
+$recover->request('/kabinet/sms/', 303, ['csrf' => field($account, 'csrf'), 'consent' => '1', 'phone' => '79990000001']);
+check(str_contains($recover->request('/kabinet/')[0], 'пройдите проверку'), 'SMS requires CAPTCHA');
+$code = '';
+session_name('shashlyk_session');
+session_id($recover->sessionId());
+session_start();
+$providers = [
+    'captcha_sitekey' => 'ysc1_test_key', 'captcha_secret' => 'qa-captcha', 'sms_secret' => 'qa-sms',
+];
+request_customer_code('+79990000001', 'test-captcha-proof', $providers, static function (string $url, array $fields) use (&$code): array {
+    if (str_contains($url, 'smartcaptcha.cloud.yandex.ru')) {
+        check($fields['token'] === 'test-captcha-proof', 'CAPTCHA checked on server');
+        return ['status' => 'ok', 'host' => parse_url(origin(), PHP_URL_HOST)];
+    }
+    check($url === 'https://smsc.ru/sys/send.php' && $fields['phones'] === '79990000001' && $fields['apikey'] === 'qa-sms', 'SMS sent only to normalized phone');
+    preg_match('/[0-9]{6}/', $fields['mes'], $match);
+    $code = $match[0];
+    return ['id' => 123];
+});
+session_write_close();
+[$account] = $recover->request('/kabinet/');
+$recoverCsrf = field($account, 'csrf');
+$recover->request('/kabinet/vhod/', 303, ['csrf' => $recoverCsrf, 'code' => '000000']);
+check(str_contains($recover->request('/kabinet/')[0], 'Неверный код'), 'Wrong OTP rejected');
+$recover->request('/kabinet/vhod/', 303, ['csrf' => $recoverCsrf, 'code' => $code]);
+[$account] = $recover->request('/kabinet/');
+check(str_contains($account, 'Заказ №1') && !str_contains($account, 'Заказ №2') && !str_contains($account, 'data-metrika='), 'SMS grants only matching order history');
+$recover->request('/kabinet/vyhod/', 303, ['csrf' => field($account, 'csrf')]);
+check(!str_contains($recover->request('/kabinet/')[0], 'Заказ №1'), 'Logout clears access');
 
 session_name('shashlyk_session');
 session_id($admin->sessionId());

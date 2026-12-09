@@ -20,18 +20,50 @@ function home(): array
 <p>Любимый маринад, сочное мясо и большие сеты для тех, кого хочется собрать за одним столом.</p>
 <div class="hero-actions"><a class="button" href="/menu/">Смотреть меню <?= svg('arrow') ?></a><a class="button outline" href="/dostavka/">Условия доставки</a></div>
 </div>
-<button class="motion-control" type="button" hidden>Остановить анимацию</button>
 </section>
+<section class="promo-strip" aria-label="Скидка на первый заказ"><div class="wrapper">
+<div><h2>−10% на первый заказ</h2><p>Введите промокод при оформлении. Скидка действует на блюда.</p></div>
+<a href="/menu/" class="promo-code"><span>Промокод</span> <strong><?= PROMO ?></strong> <?= svg('arrow') ?></a>
+</div></section>
 <section class="wrapper section" id="menu">
-<div class="section-header"><div><p class="eyebrow">Меню с мангала</p><h2>Что закажем?</h2></div><a class="section-link" href="/menu/">Всё меню <?= svg('arrow') ?></a></div>
+<div class="section-header"><h2>Популярное с мангала</h2><a class="section-link" href="/menu/">Всё меню <?= svg('arrow') ?></a></div>
 <?php categories(); cards(rows('SELECT * FROM products ORDER BY available DESC, id LIMIT 4')); ?>
 </section>
+<section class="wrapper section split home-feature">
+<div class="product-photo"><?php menu_photo('/assets/set.webp', 'Шашлык, купаты и лаваш на общем блюде', 640, 460, true); ?></div>
+<div><h2>Шашлык на компанию</h2><p>Для ужина вдвоём подойдёт сет на 700 г с курицей и свининой. Для большого стола есть двухкилограммовое ассорти с бараниной, купатами и соусами.</p>
+<p>Сравните чистый вес мяса и общий вес набора в карточках. При выборе на несколько гостей добавьте картофель, лаваш и соусы по числу порций.</p>
+<p class="content-links"><a class="button" href="/menu/sety/">Сравнить сеты</a><a href="/blog/kak-vybrat-set/">Гид по порциям</a></p></div>
+</section>
+<section class="delivery-strip"><div class="wrapper section">
+<div class="section-header"><h2>Какой маринад выбрать</h2><a class="section-link" href="/blog/kakoy-marinad-vybrat/">Сравнить вкусы <?= svg('arrow') ?></a></div>
+<div class="home-grid">
+<article class="panel"><h3><a href="/menu/na-pripravah/">С паприкой и перцем</a></h3><p>Пряный вкус, от куриного бедра с чесноком до баранины с зирой.</p></article>
+<article class="panel"><h3><a href="/menu/na-uksuse/">В уксусном маринаде</a></h3><p>Свинина с репчатым луком и классической кислинкой. К ней подходит картофель.</p></article>
+<article class="panel"><h3><a href="/menu/na-limone/">На лимоне</a></h3><p>Цитрусовый аромат, травы и выбор между курицей и свиной шеей.</p></article>
+<article class="panel"><h3><a href="/menu/po-domashnemu/">По-домашнему</a></h3><p>Свинина и баранина с луком, кориандром и мягкими специями.</p></article>
+</div>
+</div></section>
 <section class="delivery-strip">
-<div class="wrapper section"><div class="section-header"><div><p class="eyebrow">Куда привезти заказ</p><h2>Доставляем по Москве?</h2></div><a class="section-link" href="/dostavka/">Проверить зону <?= svg('arrow') ?></a></div>
+<div class="wrapper section"><div class="section-header"><h2>Доставляем по Москве?</h2><a class="section-link" href="/dostavka/">Проверить зону <?= svg('arrow') ?></a></div>
 <p>Выберите зону или уточните адрес у менеджера.</p>
 <button type="button" class="button outline" data-geo hidden>Проверить по местоположению</button>
 <p role="status" id="geo-result" hidden></p>
 <?php delivery_table(); ?>
+</div></section>
+<section class="wrapper section split home-feature">
+<div><h2>Заказ от корзины до курьера</h2><ol class="home-steps">
+<li>Выберите блюда по виду мяса, маринаду или весу порции.</li>
+<li>Укажите телефон и адрес. Корзина покажет тариф доставки и доступные способы оплаты.</li>
+<li>Следите за приготовлением и передачей курьеру в разделе <a href="/kabinet/">«Мои заказы»</a>.</li>
+</ol><p>Для быстрого заказа оставьте имя и телефон в карточке. Менеджер подтвердит доставку звонком.</p></div>
+<div class="panel"><h3>Шоурум</h3><p><?= e(showroom(settings())) ?></p>
+<p>Уточните часы и возможность визита перед поездкой.</p><div class="social"><?= messengers(settings()) ?></div>
+<p class="content-links"><a href="tel:<?= TEL ?>"><?= PHONE ?></a><a href="/kontakty/">Контакты</a></p></div>
+</section>
+<section class="delivery-strip"><div class="wrapper section">
+<div class="section-header"><h2>Гид по шашлыку</h2><a class="section-link" href="/blog/">Все статьи <?= svg('arrow') ?></a></div>
+<?php article_cards(); ?>
 </div></section>
 <section class="wrapper section faq"><h2>Частые вопросы</h2>
 <?php foreach ($questions as $question => $answer): ?><details><summary><?= e($question) ?></summary><p><?= e($answer) ?></p></details><?php endforeach ?>
@@ -93,6 +125,7 @@ function product_page(array $product): array
     $description = $product['description'] . ' ' . $product['weight'] . ', ' . money($product['price']) . '.';
     $image = product_image($product);
     $category = '/menu/' . $product['category'] . '/';
+    $profile = dish_details($product);
     ob_start();
     heading($title, $description, 'menu');
     ?>
@@ -104,22 +137,36 @@ function product_page(array $product): array
 <p><?= e($product['description']) ?></p>
 <?php if ($product['available']): ?>
 <form method="post" action="/basket/add/"><?= csrf_field() ?><input type="hidden" name="product" value="<?= $product['id'] ?>"><button class="button" type="submit"><?= svg('bag') ?> В корзину</button></form>
-<?php if (config('orders_enabled')): ?><details class="quick"><summary>Быстрый заказ</summary>
+<?php if (orders_enabled()): ?><details class="quick"><summary>Быстрый заказ</summary>
 <form method="post" action="/checkout/" class="form">
 <input type="hidden" name="mode" value="quick"><input type="hidden" name="payment" value="cash"><input type="hidden" name="key" value="<?= e(order_key()) ?>"><input type="hidden" name="product" value="<?= $product['id'] ?>">
 <p>Достаточно имени и телефона. Менеджер подтвердит адрес, минимальную сумму и доставку.</p>
-<?= label('name', 'Имя') ?><?= label('phone', 'Телефон', 'tel') ?><?= order_fields() ?>
+<?= label('name', 'Имя') ?><?= label('phone', 'Телефон', 'tel', customer_phone()) ?>
+<?= label('promo', 'Промокод', 'text', '', false) ?><?= order_fields() ?>
 <button type="submit" class="button">Жду звонка</button>
 </form>
 </details><?php endif ?>
 <?php else: ?><p class="notice">Блюдо временно в стоп-листе.</p><?php endif ?>
 <p class="content-links"><a href="<?= e($category) ?>">Все блюда категории</a><a href="/dostavka/">Условия доставки</a></p>
 </div></section>
+<?php if ($profile['detail'] || $profile['composition'] || $profile['energy'] !== null): ?>
+<section class="wrapper content prose dish-profile">
+<?php if ($profile['detail']): ?><h2>О блюде</h2><?php foreach (preg_split('/\R\h*\R/', $profile['detail']) as $paragraph): ?><p><?= e($paragraph) ?></p><?php endforeach ?><?php endif ?>
+<?php if ($profile['composition']): ?><h2>Состав<?= $product['category'] === 'sety' ? ' и вес порций' : '' ?></h2><p><?= e($profile['composition']) ?></p><?php endif ?>
+<?php if ($profile['energy'] !== null): ?>
+<h2>Пищевая ценность на <?= str_contains($product['weight'], 'мл') ? '100 мл' : '100 г' ?></h2>
+<dl class="nutrition"><?php foreach (['energy' => 'Энергия, ккал', 'protein' => 'Белки, г', 'fat' => 'Жиры, г', 'carbs' => 'Углеводы, г'] as $key => $label): ?>
+<div><dt><?= e($label) ?></dt><dd><?= e(str_replace('.', ',', (string) $profile[$key])) ?></dd></div>
+<?php endforeach ?></dl>
+<p>Значения ориентировочные и зависят от партии. Если у вас есть аллергия, уточните ингредиенты <a href="/kontakty/">перед заказом</a>.</p>
+<?php endif ?>
+</section>
+<?php endif ?>
     <?php
     $schema = ['@type' => 'Product', 'name' => $title, 'description' => $product['description'], 'sku' => $product['slug'],
         'category' => CATEGORIES[$product['category']][0], 'url' => origin(product_url($product)),
         'offers' => ['@type' => 'Offer', 'url' => origin(product_url($product)), 'priceCurrency' => 'RUB',
-            'price' => $product['price'], 'availability' => config('orders_enabled') && $product['available']
+            'price' => $product['price'], 'availability' => orders_enabled() && $product['available']
                 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock']];
     if ($image) {
         $schema['image'] = origin($image);
@@ -146,27 +193,28 @@ function static_page(string $path): array
 <p>Иллюстрации показывают пример подачи. Фрагмент видео на главной — <a href="https://commons.wikimedia.org/wiki/File:Yang_rou_chuan.webm">Yang rou chuan</a>, Elissinha, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Фрагмент кадрирован и скорректирован по цвету.</p>
         <?php break; case '/kontakty/': ?>
 <div class="split"><div><p class="contact-number"><a href="tel:<?= TEL ?>"><?= PHONE ?></a></p><div class="social"><?= messengers($settings) ?></div>
-<p id="telegram"><?= isset($settings['telegram_username']) && $settings['telegram_username'] !== '' ? 'Telegram принимает обращения.' : 'Telegram подключается. Напишите в WhatsApp или позвоните.' ?></p>
-<?php if (!empty($settings['business_address'])): ?><p><?= e($settings['business_address']) ?></p><?php endif ?>
-<p><?= e($settings['hours'] ?? 'Время доставки подтвердит менеджер.') ?></p><p><a href="/dostavka/">Зоны и цены доставки</a></p></div>
-<div><h2>Заказать звонок</h2><?php if (config('orders_enabled')) { inquiry_form('callback'); } ?>
-<h2>Задать вопрос</h2><?php if (config('orders_enabled')) { inquiry_form('message'); } else { echo '<p>По вопросам о меню и доставке позвоните нам.</p>'; } ?></div></div>
+<p>Шоурум · <?= e(showroom($settings)) ?></p>
+<p><?= e(($settings['hours'] ?? '') ?: 'Время визита и доставки уточняйте у менеджера.') ?></p><p><a href="/dostavka/">Зоны и цены доставки</a></p></div>
+<div><h2>Заказать звонок</h2><?php if (orders_enabled()) { inquiry_form('callback'); } ?>
+<h2>Задать вопрос</h2><?php if (orders_enabled()) { inquiry_form('message'); } else { echo '<p>По вопросам о меню и доставке позвоните нам.</p>'; } ?></div></div>
         <?php break; case '/otzyvy/': ?>
 <p><?= review_widget($settings) ?></p>
 <?php foreach (rows('SELECT name, comment, created FROM inquiries WHERE type = ? AND approved = 1 ORDER BY id DESC LIMIT 50', ['review']) as $review): ?>
 <blockquote class="panel"><p><?= e($review['comment']) ?></p><footer><?= e($review['name']) ?> · <?= e(local_date($review['created'])) ?></footer></blockquote>
 <?php endforeach ?>
-<h2>Оставить отзыв</h2><?php if (config('orders_enabled')) { inquiry_form('review'); } else { echo '<p>Отзывы появятся после запуска.</p>'; } ?>
+<h2>Оставить отзыв</h2><?php if (orders_enabled()) { inquiry_form('review'); } else { echo '<p>Отзывы появятся после запуска.</p>'; } ?>
         <?php break; case '/blog/': ?>
-<div class="zone-grid"><?php foreach (ARTICLES as $slug => [$name, $summary]): ?><article class="panel"><h2><a href="/blog/<?= e($slug) ?>/"><?= e($name) ?></a></h2><p><?= e($summary) ?></p></article><?php endforeach ?></div>
+<?php article_cards(); ?>
         <?php break; case '/privacy/': ?>
 <h2>Данные заказа и обращений</h2><p>Для подтверждения и исполнения заказа обрабатываются имя, телефон, адрес доставки, состав заказа и комментарий. Обращения и отзывы обрабатываются для ответа или публикации после модерации. Имя и отзыв могут публиковаться с вашего согласия.</p>
 <h2>Хранение и сервисы</h2><p>Сессия сайта хранит корзину и защищает отправку форм. С вашего согласия сайт подключает указанную в баннере аналитику. Карточные данные передаются на стороне платёжного сервиса. Вопросы, доступ и исправление данных — по <a href="tel:<?= TEL ?>">телефону</a>.</p>
-<p><?= e($settings['legal_name'] ?? 'Реквизиты оператора будут опубликованы перед приёмом заказов.') ?></p>
+<p>Для входа в кабинет используется проверка SmartCaptcha. При запросе кода номер телефона передаётся SMSC для доставки СМС. В кабинете показываются заказы из текущей сессии, а после проверки номера — история по этому номеру.</p>
+<p><?= e(seller_details($settings)) ?></p>
         <?php break; case '/oferta/': ?>
 <h2>Оформление и доставка</h2><p>Вы выбираете блюда, указываете контакт и адрес. Менеджер подтверждает состав, итоговую сумму и время. В заказе через корзину стоимость доставки рассчитывается по выбранной зоне.</p>
 <h2>Оплата и претензии</h2><p>Доступные способы оплаты показаны при оформлении. Для отмены, возврата или обращения по качеству сообщите номер заказа по <a href="tel:<?= TEL ?>">телефону</a>. Продавец рассматривает обращение по применимым правилам защиты потребителей.</p>
-<p><?= e($settings['legal_name'] ?? 'Реквизиты продавца будут опубликованы перед приёмом заказов.') ?></p>
+<p>Промокод <?= PROMO ?> даёт скидку 10% на блюда в первом заказе по номеру телефона. Доставка оплачивается отдельно. Минимальную сумму считаем до скидки, скидку округляем до целого рубля.</p>
+<p><?= e(seller_details($settings)) ?></p>
         <?php break; case '/terms/': ?>
 <h2>Пользование сайтом</h2><p>Указывайте актуальный телефон и сведения о доставке. Не публикуйте чужие персональные данные и материалы без разрешения. Отзывы с раскрытием личных сведений, спамом и оскорблениями отклоняются.</p>
 <p>Сведения об обработке данных доступны в <a href="/privacy/">политике конфиденциальности</a>, условия заказа — в <a href="/oferta/">оферте</a>.</p>
@@ -176,18 +224,37 @@ function static_page(string $path): array
     return [$title, $description, ob_get_clean()];
 }
 
+function article_cards(): void
+{
+    echo '<div class="zone-grid">';
+    foreach (ARTICLES as $slug => [$name, $summary, , $sections]) {
+        ?>
+<article class="panel"><h3><a href="/blog/<?= e($slug) ?>/"><?= e($name) ?></a></h3>
+<p><?= e($summary) ?></p><p><?= article_reading_minutes($sections) ?> мин чтения</p></article>
+        <?php
+    }
+    echo '</div>';
+}
+
 function article_page(string $slug): array
 {
-    [$title, $description, $paragraphs, $link] = ARTICLES[$slug];
+    [$title, $description, $link, $sections] = ARTICLES[$slug];
     ob_start();
     heading($title, $description, 'blog');
-    echo '<article class="wrapper content prose">';
-    foreach ($paragraphs as $paragraph) {
-        echo '<p>' . e($paragraph) . '</p>';
+    echo '<article class="wrapper content prose"><p>' . article_reading_minutes($sections) . ' мин чтения</p>';
+    $images = [];
+    foreach ($sections as [$heading, $image, $caption, $text]) {
+        $path = '/assets/' . $image . '.webp';
+        $images[] = origin($path);
+        ?>
+<h2><?= e($heading) ?></h2>
+<figure class="article-figure"><?php menu_photo($path, $caption, 640, 460, true); ?><figcaption><?= e($caption) ?></figcaption></figure>
+<?php foreach (preg_split('/\R\h*\R/', $text) as $paragraph): ?><p><?= e($paragraph) ?></p><?php endforeach ?>
+        <?php
     }
     echo '<p><a class="button" href="' . e($link) . '">Смотреть блюда</a></p></article>';
     return [$title, $description, ob_get_clean(), [
-        '@type' => 'Article', 'headline' => $title, 'description' => $description,
+        '@type' => 'Article', 'headline' => $title, 'description' => $description, 'image' => $images[0],
         'author' => ['@type' => 'Organization', '@id' => origin('/#restaurant'), 'name' => BRAND],
     ]];
 }
@@ -212,15 +279,18 @@ function cart_page(): array
 <p>Укажите 0, чтобы удалить блюдо.</p><button class="button outline">Обновить корзину</button>
 </form>
 </div><div class="panel"><h2>Доставка</h2>
-<?php if (config('orders_enabled')): ?>
+<?php if (orders_enabled()): ?>
 <form action="/checkout/" method="post" class="form" data-checkout data-subtotal="<?= basket_total($basket) ?>">
 <input type="hidden" name="key" value="<?= e(order_key()) ?>">
-<?= label('name', 'Имя') ?><?= label('phone', 'Телефон', 'tel') ?>
+<?= label('phone', 'Телефон', 'tel', customer_phone()) ?>
 <label>Зона<select name="zone" required><option value="">Выберите зону</option>
 <?php foreach (zones() as $zone): ?><option value="<?= $zone['id'] ?>" data-fee="<?= $zone['fee'] ?>"><?= e($zone['name']) ?> · <?= money($zone['fee']) ?> · минимум <?= money($zone['minimum']) ?></option><?php endforeach ?>
 </select></label>
-<?= label('address', 'Адрес') ?><label>Комментарий <textarea name="comment" rows="2" maxlength="400"></textarea></label>
-<label>Оплата <select name="payment"><?= options(['cash' => 'При получении'] + (payment_enabled() ? ['online' => 'Онлайн через ЮKassa'] : [])) ?></select></label>
+<div class="address-fields"><?= delivery_address_fields() ?></div>
+<label>Комментарий <textarea name="comment" rows="2" maxlength="400"></textarea></label>
+<label>Оплата <select name="payment"><?= options(payment_methods()) ?></select></label>
+<?= label('promo', 'Промокод', 'text', '', false) ?>
+<span class="form-note" data-promo-preview data-promo="<?= PROMO ?>" data-percent="<?= PROMO_PERCENT ?>" hidden>Предварительная цена с промокодом на первый заказ</span>
 <output class="price" data-checkout-total><?= money(basket_total($basket)) ?></output>
 <?= order_fields() ?><button type="submit" class="button">Оформить заказ <?= svg('arrow') ?></button></form>
 <?php else: ?><p>Онлайн-заказ откроется после запуска. Для заказа позвоните нам.</p><a class="button" href="tel:<?= TEL ?>"><?= PHONE ?></a><?php endif ?>
@@ -238,16 +308,72 @@ function tracking_page(array $order, bool $receipt = false): array
     heading($title, $description);
     ?>
 <section class="wrapper content"><div class="panel tracking">
-<h2><?= e(STATUS[$order['status']]) ?></h2>
-<p><?= e(payment_label($order)) ?> · <?= money($order['total']) ?><?= $order['source'] === 'quick' ? ' без доставки до подтверждения' : '' ?></p>
-<?php if (!$receipt && $order['payment_method'] === 'online' && $order['status'] !== 'cancelled' && $order['payment_status'] === 'pending'): ?>
+<h2><?= e(CUSTOMER_STATUS[$order['status']] ?? STATUS[$order['status']]) ?></h2>
+<?php if ($order['status'] !== 'cancelled'): ?>
+<?php $current = array_search($order['status'], array_keys(CUSTOMER_STATUS), true); ?>
+<ol class="order-progress" aria-label="Этапы заказа">
+<?php foreach (array_values(CUSTOMER_STATUS) as $step => $label): ?>
+<li<?= $step === $current ? ' aria-current="step"' : '' ?><?= $step < $current ? ' class="done"' : '' ?>><?= e($label) ?></li>
+<?php endforeach ?></ol>
+<?php endif ?>
+<p><?= e(payment_label($order)) ?> · <?= money($order['total']) ?><?= $order['source'] === 'quick' && $order['zone_name'] === '' ? ' без доставки до подтверждения' : '' ?></p>
+<?php if ($order['discount']): ?><p>Скидка <?= PROMO ?> · <?= money($order['discount']) ?></p><?php endif ?>
+<?php if (!$receipt && $order['payment_method'] !== 'cash' && $order['status'] !== 'cancelled' && $order['payment_status'] === 'pending'): ?>
 <form action="/pay/" method="post"><?= csrf_field() ?><input type="hidden" name="token" value="<?= e($order['token']) ?>"><button class="button">Перейти к оплате</button></form>
 <?php endif ?>
 <?php if ($receipt): ?>
 <form action="/zakaz/ssylka/" method="post"><?= csrf_field() ?><input type="hidden" name="order" value="<?= $order['id'] ?>"><button class="button outline">Получить ссылку для отслеживания</button></form>
 <?php endif ?>
-<p><?= $receipt ? 'По ссылке можно проверить статус заказа.' : 'Сохраните ссылку. Обновите страницу, чтобы проверить статус.' ?> Позвонить нам можно по <a href="tel:<?= TEL ?>"><?= PHONE ?></a>.</p>
+<p class="content-links"><a href="/kabinet/">Мои заказы</a><a href="">Обновить статус</a><a href="tel:<?= TEL ?>"><?= PHONE ?></a></p>
 </div></section>
+    <?php
+    return [$title, $description, ob_get_clean(), [], true];
+}
+
+function customer_page(): array
+{
+    $number = customer_phone();
+    $settings = settings();
+    $orders = customer_orders($number, max(0, (int) param('before')));
+    $challenge = $_SESSION['sms_challenge'] ?? null;
+    $title = 'Мои заказы';
+    $description = 'Статус доставки и история заказов.';
+    ob_start();
+    heading($title, $description);
+    ?>
+<section class="wrapper content account">
+<div class="panel">
+<h2><?= $number !== '' ? 'История заказов' : 'Заказы с этого устройства' ?></h2>
+<?php if (!$orders): ?><p>Здесь появятся оформленные заказы.</p><a class="button" href="/menu/">Открыть меню</a><?php endif ?>
+<ul class="account-orders"><?php foreach (array_slice($orders, 0, 20) as $order): ?>
+<li><a href="/zakaz/<?= e($order['token']) ?>/">Заказ №<?= $order['id'] ?></a>
+<span><?= e(CUSTOMER_STATUS[$order['status']] ?? STATUS[$order['status']]) ?> · <?= money($order['total']) ?></span>
+<time><?= e(local_date($order['created'])) ?></time></li>
+<?php endforeach ?></ul>
+<?php if (count($orders) > 20): ?><a href="?before=<?= $orders[19]['id'] ?>">Предыдущие заказы</a><?php endif ?>
+</div>
+<?php if ($number !== ''): ?>
+<form action="/kabinet/vyhod/" method="post" class="form panel">
+<p>Вход выполнен по номеру <?= e($number) ?>.</p><?= csrf_field() ?><button class="button outline">Выйти</button>
+</form>
+<?php elseif (sms_login_enabled($settings)): ?>
+<?php if ($challenge && $challenge['expires'] > time()): ?>
+<form action="/kabinet/vhod/" method="post" class="form panel"><?= csrf_field() ?>
+<h2>Введите код из СМС</h2><label>Код<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+<button class="button">Войти</button></form>
+<?php endif ?>
+<form action="/kabinet/sms/" method="post" class="form panel"><?= csrf_field() ?>
+<h2><?= $challenge ? 'Запросить новый код' : 'Войти по телефону' ?></h2>
+<p>Подтвердите номер, чтобы увидеть всю историю заказов.</p>
+<?= label('phone', 'Телефон', 'tel', $challenge['number'] ?? '') ?>
+<label class="checkbox"><input type="checkbox" name="consent" value="1" required>Согласен на обработку номера по <a href="/privacy/">политике конфиденциальности</a></label>
+<div class="smart-captcha" data-sitekey="<?= e($settings['captcha_sitekey']) ?>"></div>
+<noscript><p>Для проверки в форме входа включите JavaScript.</p></noscript>
+<button class="button outline">Получить СМС</button></form>
+<?php else: ?>
+<div class="panel"><p>Для заказа с другого устройства используйте сохранённую ссылку или уточните статус по телефону.</p><a href="tel:<?= TEL ?>"><?= PHONE ?></a></div>
+<?php endif ?>
+</section>
     <?php
     return [$title, $description, ob_get_clean(), [], true];
 }

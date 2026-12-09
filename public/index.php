@@ -12,7 +12,8 @@ header('X-Frame-Options: DENY');
 header('Referrer-Policy: no-referrer');
 header('Permissions-Policy: geolocation=(self), camera=(), microphone=()');
 $imageCdn = menu_cdn() ? ' https://cdn.jsdelivr.net' : '';
-header("Content-Security-Policy: default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' https://mc.yandex.ru https://*.google-analytics.com data:$imageCdn; frame-src https://yandex.ru; script-src 'self' https://mc.yandex.ru https://www.googletagmanager.com; connect-src 'self' https://mc.yandex.ru https://*.google-analytics.com https://*.analytics.google.com");
+$captcha = $path === '/kabinet/' ? ' https://smartcaptcha.cloud.yandex.ru' : '';
+header("Content-Security-Policy: default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' https://mc.yandex.ru https://*.google-analytics.com data:$imageCdn; frame-src https://yandex.ru$captcha; script-src 'self' https://mc.yandex.ru https://www.googletagmanager.com$captcha; connect-src 'self' https://mc.yandex.ru https://*.google-analytics.com https://*.analytics.google.com$captcha");
 
 try {
     if ($method === 'POST' && $path === '/payment/webhook/') {
@@ -26,8 +27,8 @@ try {
     }
     if ($method !== 'POST' && $path === '/robots.txt') {
         header('Content-Type: text/plain; charset=UTF-8');
-        echo config('indexing_enabled')
-            ? "User-agent: *\nDisallow: /crm/\nDisallow: /payment/\nDisallow: /basket/\nDisallow: /inquiry/\nDisallow: /checkout/\nSitemap: $origin/sitemap.xml\n"
+        echo indexing_enabled()
+            ? "User-agent: *\nDisallow: /crm/\nDisallow: /payment/\nDisallow: /basket/\nDisallow: /inquiry/\nDisallow: /checkout/\nDisallow: /kabinet/\nDisallow: /zakaz/\nSitemap: $origin/sitemap.xml\n"
             : "User-agent: *\nDisallow: /\n";
         exit;
     }
@@ -63,6 +64,9 @@ try {
     }
     if ($method === 'POST') {
         check_csrf();
+        if (str_starts_with($path, '/kabinet/')) {
+            customer_route($path);
+        }
         switch ($path) {
             case '/basket/add/':
                 $id = (int) input('product');
@@ -158,6 +162,8 @@ try {
             $result = article_page($match[1]);
         } elseif ($path === '/korzina/') {
             $result = cart_page();
+        } elseif ($path === '/kabinet/') {
+            $result = customer_page();
         } elseif (preg_match('~^/zakaz/gotovo/([1-9][0-9]*)/$~D', $path, $match)
             && ($recent = $_SESSION['recent_orders'][$match[1]] ?? null)
             && ($order = row('SELECT * FROM orders WHERE id = ? AND token = ?', [$match[1], $recent['token']]))) {
@@ -169,7 +175,7 @@ try {
             $result = tracking_page($order, true);
         } elseif (preg_match('~^/zakaz/([a-f0-9]{48})/$~D', $path, $match) && ($order = row('SELECT * FROM orders WHERE token = ?', [$match[1]]))) {
             $recent = $_SESSION['recent_orders'][$order['id']] ?? null;
-            if ($method === 'GET' && $order['payment_method'] === 'online' && $order['payment_status'] === 'paid'
+            if ($method === 'GET' && $order['payment_method'] !== 'cash' && $order['payment_status'] === 'paid'
                 && $recent && !$recent['conversion']) {
                 redirect('/zakaz/gotovo/' . $order['id'] . '/');
             }

@@ -2,17 +2,26 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/catalog.php';
+require_once __DIR__ . '/dish_details.php';
 
 const BRAND = 'Шашлык доставка';
 const PHONE = '+7 (996) 977-18-43';
 const TEL = '+79969771843';
+const SHOWROOM = 'Москва, Волжский бульвар, д. 51';
+const PROMO = 'NEW10';
+const PROMO_PERCENT = 10;
 const STATUS = [
     'new' => 'Новый', 'confirmed' => 'Подтверждён', 'cooking' => 'Готовится',
-    'delivery' => 'В доставке', 'delivered' => 'Доставлен', 'cancelled' => 'Отменён',
+    'courier_wait' => 'Ждём курьера', 'delivery' => 'В доставке', 'delivered' => 'Доставлен', 'cancelled' => 'Отменён',
+];
+const CUSTOMER_STATUS = [
+    'new' => 'Заказ получен', 'confirmed' => 'Принят', 'cooking' => 'Готовится',
+    'courier_wait' => 'Ждём курьера', 'delivery' => 'Передан курьеру', 'delivered' => 'Вручён',
 ];
 const NEXT_STATUS = [
     'new' => ['confirmed', 'cancelled'], 'confirmed' => ['cooking', 'cancelled'],
-    'cooking' => ['delivery', 'cancelled'], 'delivery' => ['delivered', 'cancelled'],
+    'cooking' => ['courier_wait', 'cancelled'], 'courier_wait' => ['delivery', 'cancelled'],
+    'delivery' => ['delivered', 'cancelled'],
     'delivered' => [], 'cancelled' => [],
 ];
 
@@ -25,7 +34,7 @@ function config(string $key): mixed
         'database' => getenv('SHASHLYK_DATABASE') ?: dirname(__DIR__) . '/var/store.sqlite',
         'orders_enabled' => getenv('SHASHLYK_ORDERS_ENABLED') === '1',
         'indexing_enabled' => getenv('SHASHLYK_INDEXING_ENABLED') === '1',
-        'email' => 'Glsfill@ya.ru',
+        'email' => 'glsfull@ya.ru',
         'sender' => 'orders@shashlykdostavka.ru',
         'merchant' => '',
         'payment_shop' => '',
@@ -57,8 +66,12 @@ function db(): PDO
         $db->sqliteCreateFunction('casefold', $fold, 1, PDO::SQLITE_DETERMINISTIC);
     }
     $db->exec('PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
-    if ((int) $db->query('PRAGMA user_version')->fetchColumn() === 0) {
-        $db->exec('PRAGMA journal_mode = WAL; BEGIN IMMEDIATE;');
+    $version = (int) $db->query('PRAGMA user_version')->fetchColumn();
+    if ($version < 2) {
+        if ($version === 0) {
+            $db->exec('PRAGMA journal_mode = WAL;');
+        }
+        $db->exec('BEGIN IMMEDIATE');
         try {
             if ((int) $db->query('PRAGMA user_version')->fetchColumn() === 0) {
                 $db->exec(file_get_contents(__DIR__ . '/schema.sql'));
@@ -67,6 +80,9 @@ function db(): PDO
                     $product->execute($values);
                 }
                 $db->exec("INSERT INTO zones(name, fee, minimum, note) VALUES ('Москва в пределах МКАД', 390, 1500, 'Проверяем адрес при подтверждении.'), ('Ближнее Подмосковье', 690, 2500, 'Химки, Красногорск, Одинцово, Мытищи, Реутов и Люберцы. Адрес согласует менеджер.'); PRAGMA user_version = 1;");
+            }
+            if ((int) $db->query('PRAGMA user_version')->fetchColumn() === 1) {
+                $db->exec(file_get_contents(__DIR__ . '/schema-v2.sql'));
             }
             $db->exec('COMMIT');
         } catch (Throwable $error) {
@@ -96,7 +112,28 @@ function row(string $sql, array $params = []): ?array
 
 function settings(): array
 {
-    return query('SELECT name, value FROM settings')->fetchAll(PDO::FETCH_KEY_PAIR);
+    static $settings;
+    return $settings ??= query('SELECT name, value FROM settings')->fetchAll(PDO::FETCH_KEY_PAIR);
+}
+
+function indexing_enabled(): bool
+{
+    return (settings()['indexing_enabled'] ?? (config('indexing_enabled') ? '1' : '0')) === '1';
+}
+
+function orders_enabled(): bool
+{
+    return (settings()['orders_enabled'] ?? (config('orders_enabled') ? '1' : '0')) === '1';
+}
+
+function showroom(array $settings): string
+{
+    return ($settings['business_address'] ?? '') ?: SHOWROOM;
+}
+
+function seller_details(array $settings): string
+{
+    return ($settings['legal_name'] ?? '') ?: 'ООО «Ромашка» — демонстрационное наименование. Реквизиты продавца и оператора данных уточняются.';
 }
 
 function e(mixed $value): string
@@ -137,7 +174,7 @@ function start_session(): void
         'path' => '/', 'httponly' => true, 'samesite' => 'Lax',
         'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
     ]);
-    session_start();
+    session_start(['use_strict_mode' => 1]);
     $_SESSION['csrf'] ??= token();
 }
 
@@ -230,7 +267,33 @@ function audit(string $actor, string $action, string $details): void
     query('INSERT INTO audit(actor, action, details) VALUES (?, ?, ?)', [$actor, $action, $details]);
 }
 
-function payment_enabled(): bool
+function payment_config(): array
 {
-    return config('payment_shop') !== '' && config('payment_secret') !== '' && (int) config('receipt_vat_code') > 0;
+    $settings = settings();
+    return [
+        'shop' => $settings['payment_shop'] ?? config('payment_shop'),
+        'secret' => $settings['payment_secret'] ?? config('payment_secret'),
+        'vat' => (int) ($settings['receipt_vat_code'] ?? config('receipt_vat_code')),
+    ];
+}
+
+function payment_ready(): bool
+{
+    $payment = payment_config();
+    return $payment['shop'] !== '' && $payment['secret'] !== '' && $payment['vat'] > 0;
+}
+
+function payment_methods(): array
+{
+    $methods = ['cash' => 'Наличными при получении'];
+    if (payment_ready()) {
+        $settings = settings();
+        if (($settings['payment_card'] ?? '1') === '1') {
+            $methods['card'] = 'Картой онлайн';
+        }
+        if (($settings['payment_sbp'] ?? '0') === '1') {
+            $methods['sbp'] = 'Через СБП';
+        }
+    }
+    return $methods;
 }

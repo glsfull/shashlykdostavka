@@ -10,7 +10,7 @@ function admin_shell(string $title, ?array $user, callable $render, string $sect
 <html lang="ru" data-bs-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e($title) ?> | CRM · <?= BRAND ?></title><link rel="icon" href="/assets/flame.svg" type="image/svg+xml">
 <?php if ($user): ?><link rel="stylesheet" href="/assets/vendor/tabler-1.8.2.min.css"><?php endif ?>
-<link rel="stylesheet" href="/assets/store.css"><link rel="stylesheet" href="/assets/crm.css"><?php if ($section === '' && $user): ?><script src="/assets/crm.js" defer></script><?php endif ?></head>
+<link rel="stylesheet" href="/assets/store.css?v=3"><link rel="stylesheet" href="/assets/crm.css"><?php if ($section === '' && $user): ?><script src="/assets/crm.js" defer></script><?php endif ?></head>
 <body class="crm">
 <a class="skip" href="#main">К содержанию</a>
 <header class="crm-header"><div class="wrapper"><?= brand() ?>
@@ -35,7 +35,7 @@ function admin_dashboard(): void
         'new' => 'Новые', 'active' => 'В работе', 'delivered' => 'Выполнены', 'cancelled' => 'Отменены',
     ];
     $counts = query('SELECT status, COUNT(*) FROM orders GROUP BY status')->fetchAll(PDO::FETCH_KEY_PAIR);
-    $counts['active'] = ($counts['confirmed'] ?? 0) + ($counts['cooking'] ?? 0) + ($counts['delivery'] ?? 0);
+    $counts['active'] = ($counts['confirmed'] ?? 0) + ($counts['cooking'] ?? 0) + ($counts['courier_wait'] ?? 0) + ($counts['delivery'] ?? 0);
     $local = new DateTimeImmutable('today', new DateTimeZone('Europe/Moscow'));
     $utc = new DateTimeZone('UTC');
     $days = ['Сегодня' => $local, 'За 7 дней' => $local->modify('-6 days'), 'За 30 дней' => $local->modify('-29 days')];
@@ -83,7 +83,7 @@ function admin_order_filter(): array
     $where = [];
     $params = [];
     if ($status === 'active') {
-        $where[] = "status IN ('confirmed', 'cooking', 'delivery')";
+        $where[] = "status IN ('confirmed', 'cooking', 'courier_wait', 'delivery')";
     } elseif (isset(STATUS[$status])) {
         $where[] = 'status = ?';
         $params[] = $status;
@@ -176,17 +176,19 @@ function admin_order_detail(int $id): void
 <div class="split">
 <section class="panel"><h2>Заказ № <?= $order['id'] ?></h2>
 <p><?= e(local_date($order['created'])) ?> · <?= e(order_sources()[$order['source']]) ?></p>
-<p><a href="/crm/clients/?phone=<?= rawurlencode($order['customer_phone']) ?>"><?= e($order['customer_name']) ?></a> · <a href="tel:<?= e($order['customer_phone']) ?>"><?= e($order['customer_phone']) ?></a></p>
+<p><a href="/crm/clients/?phone=<?= rawurlencode($order['customer_phone']) ?>"><?= e($order['customer_name'] ?: 'История клиента') ?></a> · <a href="tel:<?= e($order['customer_phone']) ?>"><?= e($order['customer_phone']) ?></a></p>
 <ul><?php foreach ($items as $item): ?><li><?= e($item['name']) ?> × <?= $item['quantity'] ?> — <?= money($item['quantity'] * $item['price']) ?></li><?php endforeach ?></ul>
+<?php if ($order['discount']): ?><p>Скидка <?= PROMO ?> · <?= money($order['discount']) ?></p><?php endif ?>
+<?php if ($address = order_address($order)): ?><p><?= e($address) ?></p><?php endif ?>
 <p>Доставка · <?= e($order['zone_name'] ?: 'Уточнить') ?> · <?= money($order['fee']) ?></p>
 <p>Итого <strong><?= money($order['total']) ?></strong> · <?= e(payment_label($order)) ?></p>
 <p><a href="/zakaz/<?= e($order['token']) ?>/">Ссылка со статусом для клиента</a></p>
-<?php if ($order['payment_method'] === 'online' && $order['payment_status'] === 'paid' && $order['status'] === 'cancelled'): ?><p class="notice">Заказ отменён после оплаты. Оформите возврат в кабинете ЮKassa.</p><?php endif ?>
+<?php if ($order['payment_method'] !== 'cash' && $order['payment_status'] === 'paid' && $order['status'] === 'cancelled'): ?><p class="notice">Заказ отменён после оплаты. Оформите возврат в кабинете ЮKassa.</p><?php endif ?>
 </section>
 <form method="post" class="form panel">
 <?= csrf_field() ?><input type="hidden" name="id" value="<?= $order['id'] ?>"><input type="hidden" name="old_status" value="<?= e($order['status']) ?>">
 <label>Статус<select name="status"><?= options($choices, $order['status']) ?></select></label>
-<?= label('address', 'Адрес', 'text', $order['address'], false) ?>
+<div class="address-fields"><?= delivery_address_fields($order) ?></div>
 <?php if ($order['payment_method'] === 'cash'): ?>
 <label>Уточнить зону<select name="zone"><?= options(['' => 'Сохранить текущую зону'] + array_column(zones(), 'name', 'id')) ?></select></label>
 <?php if ($order['payment_status'] !== 'paid'): ?><label class="checkbox"><input type="checkbox" name="mark_paid" value="1">Отметить оплату при получении</label><?php endif ?>
@@ -209,7 +211,7 @@ function admin_clients(): void
             return;
         }
         $orders = rows('SELECT * FROM orders WHERE customer_phone = ? ORDER BY id DESC LIMIT 100', [$phone]);
-        echo '<h2>' . e($client['name']) . '</h2><p><a href="tel:' . e($phone) . '">' . e($phone) . '</a></p>';
+        echo '<h2>' . e($client['name'] ?: 'История клиента') . '</h2><p><a href="tel:' . e($phone) . '">' . e($phone) . '</a></p>';
         order_table($orders);
         if ($orders) {
             echo '<form method="post" class="content-links">' . csrf_field() . '<label>Повторить заказ<select name="id">' .
@@ -225,7 +227,7 @@ function admin_clients(): void
     echo '<form class="filter panel">' . label('q', 'Имя или телефон', 'search', $term, false) . '<button class="button">Найти</button></form>';
     if (!$clients) { echo '<p>Клиенты не найдены.</p>'; }
     foreach (array_slice($clients, 0, 50) as $client): ?>
-<p><a href="/crm/clients/?phone=<?= rawurlencode($client['phone']) ?>"><?= e($client['name']) ?> · <?= e($client['phone']) ?></a> · заказов <?= $client['quantity'] ?></p>
+<p><a href="/crm/clients/?phone=<?= rawurlencode($client['phone']) ?>"><?= e($client['name'] ?: $client['phone']) ?> · <?= e($client['phone']) ?></a> · заказов <?= $client['quantity'] ?></p>
 <?php endforeach;
     pager('/crm/clients/', ['q' => $term], $page, count($clients) > 50);
 }
@@ -250,6 +252,7 @@ function admin_products(): void
 {
     $id = (int) param('id');
     $product = $id ? row('SELECT * FROM products WHERE id = ?', [$id]) : null;
+    $profile = $product ? dish_details($product) : [];
     ?>
 <div class="split"><div><p><a class="button outline" href="/crm/products/">Добавить блюдо</a></p>
 <?php foreach (rows('SELECT * FROM products ORDER BY category, id') as $item): ?>
@@ -265,7 +268,13 @@ function admin_products(): void
 <?= label('weight', 'Вес или объём', 'text', $product['weight'] ?? '') ?>
 <?= label('price', 'Цена, ₽', 'number', (string) ($product['price'] ?? '')) ?>
 <label>Иллюстрация<select name="image"><?= options(IMAGES, $product['image'] ?? '') ?></select></label>
-<label>Состав и описание<textarea name="description" rows="3" maxlength="600" required><?= e($product['description'] ?? '') ?></textarea></label>
+<label>Краткое описание<textarea name="description" rows="3" maxlength="600" required><?= e($product['description'] ?? '') ?></textarea></label>
+<label>Подробное описание и способ приготовления<textarea name="detail" rows="5" maxlength="4000"><?= e($profile['detail'] ?? '') ?></textarea></label>
+<label>Состав и вес каждого блюда в сете<textarea name="composition" rows="3" maxlength="2000"><?= e($profile['composition'] ?? '') ?></textarea></label>
+<fieldset><legend>Пищевая ценность на 100 г или 100 мл</legend><div class="address-fields">
+<?php foreach (['energy' => 'Энергия, ккал', 'protein' => 'Белки, г', 'fat' => 'Жиры, г', 'carbs' => 'Углеводы, г'] as $name => $title): ?>
+<?= label($name, $title, 'text', (string) ($profile[$name] ?? ''), false) ?>
+<?php endforeach ?></div></fieldset>
 <label class="checkbox"><input type="checkbox" name="available" value="1" <?= ($product['available'] ?? 1) ? 'checked' : '' ?>>Есть в наличии</label>
 <button class="button">Сохранить</button></form></div>
     <?php
@@ -292,23 +301,41 @@ function admin_zones(): void
 function admin_settings(): void
 {
     $settings = settings();
+    $payment = payment_config();
     ?>
 <form class="form panel" method="post"><?= csrf_field() ?>
+<input type="hidden" name="checkout_settings" value="1">
 <h2>Компания</h2>
 <?= label('hours', 'Часы работы', 'text', $settings['hours'] ?? '', false) ?>
-<?= label('business_address', 'Подтверждённый адрес', 'text', $settings['business_address'] ?? '', false) ?>
-<label>Реквизиты продавца и оператора данных<textarea name="legal_name" rows="3" maxlength="600"><?= e($settings['legal_name'] ?? '') ?></textarea></label>
+<?= label('business_address', 'Адрес шоурума', 'text', showroom($settings), false) ?>
+<label>Реквизиты продавца и оператора данных<textarea name="legal_name" rows="3" maxlength="600" placeholder="ООО «Ромашка» — демонстрационное наименование"><?= e($settings['legal_name'] ?? '') ?></textarea></label>
+<label class="checkbox"><input type="checkbox" name="orders_enabled" value="1" <?= orders_enabled() ? 'checked' : '' ?>>Принимать заказы, заявки и отзывы на сайте</label>
 <h2>Telegram и почта</h2>
 <?= label('telegram_username', 'Публичный username', 'text', $settings['telegram_username'] ?? '', false) ?>
 <?= label('telegram_chat', 'ID чата администратора', 'text', $settings['telegram_chat'] ?? '', false) ?>
 <?= label('telegram_bot', empty($settings['telegram_bot']) ? 'Токен бота' : 'Заменить сохранённый токен бота', 'password', '', false) ?>
 <label class="checkbox"><input type="checkbox" name="remove_bot" value="1">Удалить токен</label>
-<p>Получатель заявок · <?= e(config('email')) ?></p>
+<?= label('email', 'Email получателя заказов и заявок', 'email', $settings['email'] ?? config('email')) ?>
+<h2>Оплата ЮKassa</h2>
+<?= label('payment_shop', 'ID магазина', 'text', $payment['shop'], false) ?>
+<?= label('payment_secret', $payment['secret'] === '' ? 'Секретный ключ ЮKassa' : 'Заменить сохранённый ключ ЮKassa', 'password', '', false) ?>
+<label class="checkbox"><input type="checkbox" name="remove_payment_secret" value="1">Удалить ключ ЮKassa</label>
+<?= label('receipt_vat_code', 'Код НДС для чека (0 — онлайн-оплата недоступна)', 'number', (string) $payment['vat']) ?>
+<label class="checkbox"><input type="checkbox" name="payment_card" value="1" <?= ($settings['payment_card'] ?? '1') === '1' ? 'checked' : '' ?>>Принимать оплату картой</label>
+<label class="checkbox"><input type="checkbox" name="payment_sbp" value="1" <?= ($settings['payment_sbp'] ?? '0') === '1' ? 'checked' : '' ?>>Принимать оплату через СБП</label>
+<h2>Вход клиентов по СМС</h2>
+<?= label('sms_secret', empty($settings['sms_secret']) ? 'API-ключ SMSC' : 'Заменить сохранённый ключ SMSC', 'password', '', false) ?>
+<label class="checkbox"><input type="checkbox" name="remove_sms_secret" value="1">Удалить ключ SMSC</label>
+<?= label('sms_sender', 'Идентификатор отправителя SMSC', 'text', $settings['sms_sender'] ?? '', false) ?>
+<?= label('captcha_sitekey', 'Ключ сайта Yandex SmartCaptcha', 'text', $settings['captcha_sitekey'] ?? '', false) ?>
+<?= label('captcha_secret', empty($settings['captcha_secret']) ? 'Секретный ключ SmartCaptcha' : 'Заменить сохранённый ключ SmartCaptcha', 'password', '', false) ?>
+<label class="checkbox"><input type="checkbox" name="remove_captcha_secret" value="1">Удалить ключ SmartCaptcha</label>
 <h2>Отзывы и аналитика</h2>
+<label class="checkbox"><input type="checkbox" name="indexing_enabled" value="1" <?= indexing_enabled() ? 'checked' : '' ?>>Разрешить поисковым роботам индексировать сайт</label>
 <?= label('yandex_map', 'Ссылка на организацию в Яндекс Картах', 'url', $settings['yandex_map'] ?? '', false) ?>
 <label>Iframe, ссылка или ID бейджа Яндекс Бизнеса<textarea name="yandex_badge" rows="2" maxlength="3000"><?= e($settings['yandex_badge'] ?? '') ?></textarea></label>
 <label>Код Яндекс Метрики или ID счётчика<textarea name="metrika" rows="3" maxlength="4000"><?= e($settings['metrika'] ?? '') ?></textarea></label>
-<?= label('ga', 'Идентификатор Google Analytics 4 (G-…)', 'text', $settings['ga'] ?? '', false) ?>
+<label>Код Google Analytics 4 или ID (G-…)<textarea name="ga" rows="3" maxlength="4000"><?= e($settings['ga'] ?? '') ?></textarea></label>
 <button class="button">Сохранить</button></form>
     <?php
 }
@@ -359,7 +386,7 @@ function admin_export(string $actor): never
     while ($order = $statement->fetch()) {
         $items = rows('SELECT name, quantity FROM order_items WHERE order_id = ?', [$order['id']]);
         fputcsv($output, array_map($safe, [
-            $order['id'], local_date($order['created']), $order['customer_name'], $order['customer_phone'], $order['address'],
+            $order['id'], local_date($order['created']), $order['customer_name'], $order['customer_phone'], order_address($order),
             $order['zone_name'], STATUS[$order['status']], payment_label($order), $order['total'], order_sources()[$order['source']], $order['comment'],
             implode(', ', array_map(static fn(array $item): string => $item['name'] . ' × ' . $item['quantity'], $items)),
         ]), ';', '"', '');
