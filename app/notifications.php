@@ -29,7 +29,7 @@ function notification_content(array $event): ?array
 function deliver_notification(string $channel, string $title, string $url, array $settings): bool
 {
     if ($channel === 'email') {
-        $email = config('email');
+        $email = $settings['email'] ?? config('email');
         $sender = config('sender');
         return filter_var($email, FILTER_VALIDATE_EMAIL) && filter_var($sender, FILTER_VALIDATE_EMAIL)
             && mail($email, '=?UTF-8?B?' . base64_encode($title) . '?=', $title . "\r\n" . $url,
@@ -55,7 +55,7 @@ function process_notifications(callable $deliver): int
     }
     try {
         $settings = settings();
-        $enabled = ['email' => (bool) config('email'), 'telegram' => !empty($settings['telegram_bot']) && !empty($settings['telegram_chat'])];
+        $enabled = ['email' => (bool) ($settings['email'] ?? config('email')), 'telegram' => !empty($settings['telegram_bot']) && !empty($settings['telegram_chat'])];
         $events = rows('SELECT * FROM outbox WHERE sent IS NULL AND (channel = ? OR channel = ?) AND next_at <= ? ORDER BY next_at, id LIMIT 20', [
             $enabled['email'] ? 'email' : '', $enabled['telegram'] ? 'telegram' : '', time(),
         ]);

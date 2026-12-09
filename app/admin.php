@@ -183,7 +183,7 @@ function save_order(string $actor): void
         if ($order['payment_method'] === 'cash' && input('mark_paid') === '1') {
             $statusPayment = 'paid';
         }
-        if ($order['payment_method'] === 'online' && $statusPayment !== 'paid' && !in_array($status, ['new', 'cancelled'], true)) {
+        if ($order['payment_method'] !== 'cash' && $statusPayment !== 'paid' && !in_array($status, ['new', 'cancelled'], true)) {
             throw new DomainException('Онлайн-оплата ещё не подтверждена.');
         }
         $address = input('address', 250);
@@ -200,8 +200,12 @@ function save_order(string $actor): void
                 throw new DomainException('Перед подтверждением укажите адрес и зону доставки.');
             }
         }
-        query('UPDATE orders SET status = ?, address = ?, zone_name = ?, fee = ?, total = ?, comment = ?, payment_status = ?, fulfilled = CASE WHEN ? = ? THEN COALESCE(fulfilled, CURRENT_TIMESTAMP) ELSE fulfilled END WHERE id = ?', [
-            $status, $address, $zoneName, $fee, $subtotal + $fee, input('comment', 400), $statusPayment, $status, 'delivered', $id,
+        query('UPDATE orders SET status = ?, address = ?, zone_name = ?, fee = ?, total = ?, comment = ?, payment_status = ?,
+            house = ?, apartment = ?, entrance = ?, floor = ?, intercom = ?,
+            fulfilled = CASE WHEN ? = ? THEN COALESCE(fulfilled, CURRENT_TIMESTAMP) ELSE fulfilled END WHERE id = ?', [
+            $status, $address, $zoneName, $fee, $subtotal + $fee, input('comment', 400), $statusPayment,
+            ...array_map(static fn(string $key): string => array_key_exists($key, $_POST) ? input($key, 50) : $order[$key],
+                ['house', 'apartment', 'entrance', 'floor', 'intercom']), $status, 'delivered', $id,
         ]);
         if ($order['status'] !== $status || $order['payment_status'] !== $statusPayment) {
             enqueue('status', $id);
@@ -226,9 +230,10 @@ function repeat_order(string $actor): never
         }
         $zone = row('SELECT * FROM zones WHERE name = ? AND available = 1', [$old['zone_name']]);
         $fee = $zone['fee'] ?? 0;
-        query('INSERT INTO orders(token, request_key, customer_phone, customer_name, address, zone_name, fee, total, comment, payment_method, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
+        query('INSERT INTO orders(token, request_key, customer_phone, customer_name, address, zone_name, fee, total, comment, payment_method, source,
+            house, apartment, entrance, floor, intercom) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
             token(), token(), $old['customer_phone'], $old['customer_name'], $old['address'], $zone['name'] ?? '', $fee, basket_total($items) + $fee,
-            '', 'cash', 'repeat',
+            '', 'cash', 'repeat', $old['house'], $old['apartment'], $old['entrance'], $old['floor'], $old['intercom'],
         ]);
         $new = (int) db()->lastInsertId();
         foreach ($items as $item) {
@@ -263,16 +268,42 @@ function save_product(string $actor): void
     if ($name === '' || $weight === '' || !$price || $description === '' || !isset(CATEGORIES[$category], MEATS[$meat], MARINADES[$marinade], IMAGES[$image])) {
         throw new DomainException('Заполните карточку блюда и проверьте цену.');
     }
-    if ($id) {
-        query('UPDATE products SET name = ?, category = ?, meat = ?, marinade = ?, weight = ?, price = ?, image = ?, description = ?, available = ? WHERE id = ?', [...$data, $id]);
-    } else {
-        if (!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $slug) || row('SELECT id FROM products WHERE slug = ?', [$slug])) {
-            throw new DomainException('Укажите уникальный адрес латинскими буквами, цифрами и дефисами.');
+    $profile = null;
+    if (isset($_POST['detail'])) {
+        $nutrition = [];
+        foreach (['energy' => 1000, 'protein' => 100, 'fat' => 100, 'carbs' => 100] as $key => $max) {
+            $value = str_replace(',', '.', input($key, 12));
+            if ($value !== '' && (!preg_match('/^\d{1,4}(?:\.\d{1,2})?$/D', $value) || (float) $value > $max
+                || ($key === 'energy' && str_contains($value, '.')))) {
+                throw new DomainException('Проверьте калорийность и БЖУ.');
+            }
+            $nutrition[] = $value === '' ? null : $value;
         }
-        query('INSERT INTO products(name, category, meat, marinade, weight, price, image, description, available, slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [...$data, $slug]);
-        $id = db()->lastInsertId();
+        if (count(array_filter($nutrition, static fn($value): bool => $value !== null)) % 4 !== 0) {
+            throw new DomainException('Укажите все значения калорийности и БЖУ или оставьте их пустыми.');
+        }
+        $profile = [input('detail', 4000), input('composition', 2000), ...$nutrition];
     }
-    audit($actor, 'product_saved', 'product #' . $id);
+    if (!$id && (!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $slug) || row('SELECT id FROM products WHERE slug = ?', [$slug]))) {
+        throw new DomainException('Укажите уникальный адрес латинскими буквами, цифрами и дефисами.');
+    }
+    db()->beginTransaction();
+    try {
+        if ($id) {
+            query('UPDATE products SET name = ?, category = ?, meat = ?, marinade = ?, weight = ?, price = ?, image = ?, description = ?, available = ? WHERE id = ?', [...$data, $id]);
+        } else {
+            query('INSERT INTO products(name, category, meat, marinade, weight, price, image, description, available, slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [...$data, $slug]);
+            $id = db()->lastInsertId();
+        }
+        if ($profile !== null) {
+            query('UPDATE products SET detail = ?, composition = ?, energy = ?, protein = ?, fat = ?, carbs = ?, nutrition_custom = 1 WHERE id = ?', [...$profile, $id]);
+        }
+        audit($actor, 'product_saved', 'product #' . $id);
+        db()->commit();
+    } catch (Throwable $error) {
+        db()->rollBack();
+        throw $error;
+    }
 }
 
 function save_zone(string $actor): void
@@ -303,10 +334,14 @@ function save_settings(string $actor): void
         'telegram_chat' => input('telegram_chat', 40),
         'hours' => input('hours', 120), 'business_address' => input('business_address', 150),
         'legal_name' => input('legal_name', 600), 'yandex_map' => input('yandex_map', 350),
-        'metrika' => input('metrika', 4000), 'ga' => strtoupper(input('ga', 32)),
+        'metrika' => input('metrika', 4000), 'ga' => input('ga', 4000),
     ];
     $token = input('telegram_bot', 128);
     $badge = input('yandex_badge', 3000);
+    if ($data['ga'] !== '' && !preg_match('/^G-[A-Z0-9]{5,20}$/D', $data['ga'])
+        && preg_match('~\bgtag\s*\(\s*[\x27"]config[\x27"]\s*,\s*[\x27"](G-[A-Z0-9]{5,20})[\x27"]~', $data['ga'], $match)) {
+        $data['ga'] = $match[1];
+    }
     $rules = [
         'telegram_username' => '/^[a-zA-Z0-9_]{5,32}$/D',
         'telegram_chat' => '/^-?[0-9]{1,20}$/D',
@@ -337,6 +372,9 @@ function save_settings(string $actor): void
         }
         $data['telegram_bot'] = $token;
     }
+    if (input('checkout_settings') === '1') {
+        $data += checkout_settings();
+    }
     db()->beginTransaction();
     try {
         foreach ($data as $name => $value) {
@@ -348,4 +386,30 @@ function save_settings(string $actor): void
         db()->rollBack();
         throw $error;
     }
+}
+
+function checkout_settings(): array
+{
+    $data = [
+        'email' => input('email', 254), 'payment_shop' => input('payment_shop', 30),
+        'receipt_vat_code' => input('receipt_vat_code', 2),
+        'sms_sender' => input('sms_sender', 30), 'captcha_sitekey' => input('captcha_sitekey', 128),
+    ];
+    if (!filter_var($data['email'], FILTER_VALIDATE_EMAIL)
+        || ($data['payment_shop'] !== '' && !preg_match('/^[0-9]{1,20}$/D', $data['payment_shop']))
+        || !preg_match('/^(?:[0-9]|1[0-2])$/D', $data['receipt_vat_code'])
+        || ($data['captcha_sitekey'] !== '' && !preg_match('/^[a-zA-Z0-9_-]{10,128}$/D', $data['captcha_sitekey']))) {
+        throw new DomainException('Проверьте email, ID магазина ЮKassa, код НДС и ключ SmartCaptcha.');
+    }
+    foreach (['orders_enabled', 'indexing_enabled', 'payment_card', 'payment_sbp'] as $name) {
+        $data[$name] = input($name) === '1' ? '1' : '0';
+    }
+    foreach (['payment_secret', 'sms_secret', 'captcha_secret'] as $name) {
+        if (input('remove_' . $name) === '1') {
+            $data[$name] = '';
+        } elseif (input($name, 250) !== '') {
+            $data[$name] = input($name, 250);
+        }
+    }
+    return $data;
 }
