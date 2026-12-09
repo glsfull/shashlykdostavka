@@ -253,8 +253,20 @@ payment_link($newOrder, static function (string $path, array $payload) use ($pay
 $buyer->request('/basket/add/', 303, ['csrf' => $csrf, 'product' => 6]);
 [$basket] = $buyer->request('/korzina/');
 $buyer->request('/checkout/', 303, ['key' => field($basket, 'key')] + $promoOrder);
-check(str_contains($buyer->request('/korzina/')[0], 'Промокод действует на первый заказ.')
+[$rejected] = $buyer->request('/korzina/');
+check(str_contains($rejected, 'Промокод действует на первый заказ.')
     && (int) query('SELECT COUNT(*) FROM orders WHERE customer_phone = ?', ['+79990000003'])->fetchColumn() === 1, 'Promo cannot be reused');
+check(str_contains($rejected, 'name="house" type="text" value="21/1"')
+    && str_contains($rejected, 'value="1" data-fee="390" selected')
+    && str_contains($rejected, 'value="sbp" selected'), 'Rejected checkout retains delivery fields and selected options');
+$buyer->request('/checkout/', 303, ['key' => field($rejected, 'key'), 'phone' => '79990000004', 'payment' => 'card', 'promo' => ''] + $promoOrder);
+$cardOrder = row('SELECT * FROM orders WHERE customer_phone = ?', ['+79990000004']);
+check($cardOrder && $cardOrder['payment_method'] === 'card', 'Card checkout records the selected method');
+check(payment_link($cardOrder, static function (string $path, array $payload) use ($paymentRef, $confirmation): array {
+    check($path === 'payments' && $payload['payment_method_data']['type'] === 'bank_card'
+        && $payload['amount']['value'] === '4280.00', 'Card request pins method and order total');
+    return ['id' => str_replace('10101010', '30303030', $paymentRef), 'confirmation' => ['confirmation_url' => $confirmation]];
+}) === $confirmation, 'Card checkout receives payment link');
 
 $recover = new Browser();
 [$account] = $recover->request('/kabinet/');
@@ -278,6 +290,13 @@ request_customer_code('+79990000001', 'test-captcha-proof', $providers, static f
     $code = $match[0];
     return ['id' => 123];
 });
+try {
+    request_customer_code('+79990000001', 'test-captcha-proof', $providers,
+        static fn() => throw new RuntimeException('Immediate SMS resend reached a provider'));
+    throw new RuntimeException('Immediate SMS resend was accepted');
+} catch (DomainException $error) {
+    check(str_contains($error->getMessage(), 'через минуту'), 'SMS resend limit shown to user');
+}
 session_write_close();
 [$account] = $recover->request('/kabinet/');
 $recoverCsrf = field($account, 'csrf');

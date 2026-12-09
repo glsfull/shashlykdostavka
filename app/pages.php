@@ -262,6 +262,8 @@ function article_page(string $slug): array
 function cart_page(): array
 {
     $basket = basket();
+    $draft = $_SESSION['checkout_draft'] ?? [];
+    unset($_SESSION['checkout_draft']);
     $title = 'Корзина';
     $description = 'Проверьте блюда и выберите способ доставки.';
     ob_start();
@@ -282,14 +284,14 @@ function cart_page(): array
 <?php if (orders_enabled()): ?>
 <form action="/checkout/" method="post" class="form" data-checkout data-subtotal="<?= basket_total($basket) ?>">
 <input type="hidden" name="key" value="<?= e(order_key()) ?>">
-<?= label('phone', 'Телефон', 'tel', customer_phone()) ?>
+<?= label('phone', 'Телефон', 'tel', $draft['phone'] ?? customer_phone()) ?>
 <label>Зона<select name="zone" required><option value="">Выберите зону</option>
-<?php foreach (zones() as $zone): ?><option value="<?= $zone['id'] ?>" data-fee="<?= $zone['fee'] ?>"><?= e($zone['name']) ?> · <?= money($zone['fee']) ?> · минимум <?= money($zone['minimum']) ?></option><?php endforeach ?>
+<?php foreach (zones() as $zone): ?><option value="<?= $zone['id'] ?>" data-fee="<?= $zone['fee'] ?>"<?= ($draft['zone'] ?? 0) === $zone['id'] ? ' selected' : '' ?>><?= e($zone['name']) ?> · <?= money($zone['fee']) ?> · минимум <?= money($zone['minimum']) ?></option><?php endforeach ?>
 </select></label>
-<div class="address-fields"><?= delivery_address_fields() ?></div>
-<label>Комментарий <textarea name="comment" rows="2" maxlength="400"></textarea></label>
-<label>Оплата <select name="payment"><?= options(payment_methods()) ?></select></label>
-<?= label('promo', 'Промокод', 'text', '', false) ?>
+<div class="address-fields"><?= delivery_address_fields($draft, true) ?></div>
+<label>Комментарий <textarea name="comment" rows="2" maxlength="400"><?= e($draft['comment'] ?? '') ?></textarea></label>
+<label>Оплата <select name="payment"><?= options(payment_methods(), $draft['payment'] ?? '') ?></select></label>
+<?= label('promo', 'Промокод', 'text', $draft['promo'] ?? '', false) ?>
 <span class="form-note" data-promo-preview data-promo="<?= PROMO ?>" data-percent="<?= PROMO_PERCENT ?>" hidden>Предварительная цена с промокодом на первый заказ</span>
 <output class="price" data-checkout-total><?= money(basket_total($basket)) ?></output>
 <?= order_fields() ?><button type="submit" class="button">Оформить заказ <?= svg('arrow') ?></button></form>

@@ -101,7 +101,7 @@ try {
                 try {
                     $order = submit_order($form[0]);
                     if ($order['source'] === 'basket') {
-                        unset($_SESSION['basket']);
+                        unset($_SESSION['basket'], $_SESSION['checkout_draft']);
                     }
                     $_SESSION['recent_orders'][$order['id']] ??= ['token' => $order['token'], 'conversion' => false];
                     $_SESSION['recent_orders'] = array_slice($_SESSION['recent_orders'], -20, null, true);
@@ -109,7 +109,11 @@ try {
                         ? '/zakaz/gotovo/' . $order['id'] . '/' : '/zakaz/' . $order['token'] . '/');
                 } catch (DomainException $error) {
                     flash($error->getMessage());
-                    $product = input('mode') === 'quick' ? row('SELECT slug FROM products WHERE id = ?', [(int) input('product')]) : null;
+                    $quick = input('mode') === 'quick';
+                    if (!$quick && orders_enabled() && input('website') === '') {
+                        $_SESSION['checkout_draft'] = checkout_draft();
+                    }
+                    $product = $quick ? row('SELECT slug FROM products WHERE id = ?', [(int) input('product')]) : null;
                     redirect($product ? product_url($product) : '/korzina/');
                 }
             case '/zakaz/ssylka/':

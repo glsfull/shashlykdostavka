@@ -33,18 +33,31 @@ function basket_total(array $basket): int
     return array_sum(array_map(static fn(array $item): int => $item['price'] * $item['quantity'], $basket));
 }
 
-function delivery_address_fields(array $order = []): string
+const ADDRESS_FIELDS = [
+    'address' => ['Город и улица', 250, true], 'house' => ['Дом / корпус', 50, true],
+    'apartment' => ['Квартира или офис', 40, false], 'entrance' => ['Подъезд', 40, false],
+    'floor' => ['Этаж', 40, false], 'intercom' => ['Код домофона', 40, false],
+];
+
+function delivery_address_fields(array $values, bool $requireAddress = false): string
 {
-    $fields = [
-        'address' => ['Город и улица', true], 'house' => ['Дом / корпус', true],
-        'apartment' => ['Квартира или офис', false], 'entrance' => ['Подъезд', false],
-        'floor' => ['Этаж', false], 'intercom' => ['Код домофона', false],
-    ];
     $html = '';
-    foreach ($fields as $key => [$title, $required]) {
-        $html .= label($key, $title, 'text', $order[$key] ?? '', !$order && $required);
+    foreach (ADDRESS_FIELDS as $key => [$title, , $required]) {
+        $html .= label($key, $title, 'text', $values[$key] ?? '', $requireAddress && $required);
     }
     return $html;
+}
+
+function checkout_draft(): array
+{
+    $draft = [
+        'phone' => input('phone', 24), 'zone' => (int) input('zone'), 'comment' => input('comment', 400),
+        'payment' => input('payment'), 'promo' => input('promo', 20),
+    ];
+    foreach (ADDRESS_FIELDS as $key => [, $length]) {
+        $draft[$key] = input($key, $length);
+    }
+    return $draft;
 }
 
 function order_address(array $order): string
@@ -71,9 +84,9 @@ function submit_order(string $requestKey): array
         throw new DomainException('Оформление на сайте откроется после запуска. Для заказа позвоните нам.');
     }
     $name = input('name', 100);
-    $phone = phone(input('phone', 24));
-    $address = input('address', 250);
-    $payment = input('payment');
+    $draft = checkout_draft();
+    $phone = phone($draft['phone']);
+    $payment = $draft['payment'];
     $quick = input('mode') === 'quick';
     if ($phone === '' || input('consent') !== '1' || input('website') !== '' || ($quick && $name === '')) {
         throw new DomainException($quick ? 'Укажите имя и телефон и подтвердите согласие.' : 'Укажите телефон и подтвердите согласие.');
@@ -94,14 +107,13 @@ function submit_order(string $requestKey): array
         if (!$items || in_array(0, array_column($items, 'available'), true)) {
             throw new DomainException('Одно из блюд закончилось или корзина пуста.');
         }
-        $zone = row('SELECT * FROM zones WHERE id = ? AND available = 1', [(int) input('zone')]);
+        $zone = row('SELECT * FROM zones WHERE id = ? AND available = 1', [$draft['zone']]);
         $subtotal = basket_total($items);
-        $house = input('house', 50);
-        if (!$quick && (!$zone || $address === '' || $house === '' || $subtotal < $zone['minimum'])) {
+        if (!$quick && (!$zone || $draft['address'] === '' || $draft['house'] === '' || $subtotal < $zone['minimum'])) {
             throw new DomainException('Укажите город, улицу, дом и зону. Минимальная сумма указана рядом с зоной доставки.');
         }
         $fee = $zone ? (int) $zone['fee'] : 0;
-        $promo = strtoupper(input('promo', 20));
+        $promo = strtoupper($draft['promo']);
         $discount = 0;
         if ($promo !== '') {
             if ($promo !== PROMO) {
@@ -115,9 +127,9 @@ function submit_order(string $requestKey): array
         query("INSERT INTO customers(phone, name) VALUES (?, ?) ON CONFLICT(phone) DO UPDATE SET name = excluded.name WHERE excluded.name <> ''", [$phone, $name]);
         query('INSERT INTO orders(token, request_key, customer_phone, customer_name, address, zone_name, fee, total, comment, payment_method, source,
             house, apartment, entrance, floor, intercom, discount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
-            token(), $requestKey, $phone, $name, $address, $zone['name'] ?? '', $fee, $subtotal + $fee - $discount,
-            input('comment', 400), $payment, $quick ? 'quick' : 'basket',
-            $house, input('apartment', 40), input('entrance', 40), input('floor', 40), input('intercom', 40), $discount,
+            token(), $requestKey, $phone, $name, $draft['address'], $zone['name'] ?? '', $fee, $subtotal + $fee - $discount,
+            $draft['comment'], $payment, $quick ? 'quick' : 'basket',
+            $draft['house'], $draft['apartment'], $draft['entrance'], $draft['floor'], $draft['intercom'], $discount,
         ]);
         $id = (int) db()->lastInsertId();
         foreach ($items as $item) {

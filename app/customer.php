@@ -103,7 +103,7 @@ function customer_route(string $path): never
                 verify_customer_code(input('code', 12));
                 break;
             case '/kabinet/vyhod/':
-                unset($_SESSION['customer'], $_SESSION['sms_challenge'], $_SESSION['recent_orders']);
+                unset($_SESSION['customer'], $_SESSION['sms_challenge'], $_SESSION['recent_orders'], $_SESSION['checkout_draft']);
                 session_regenerate_id(true);
                 $_SESSION['csrf'] = token();
                 break;
