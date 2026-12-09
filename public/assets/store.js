@@ -1,5 +1,11 @@
 'use strict';
 
+for (const image of document.querySelectorAll('img[data-local-src]')) {
+    const useLocalImage = () => { image.src = image.dataset.localSrc; };
+    if (image.complete && !image.naturalWidth) useLocalImage();
+    else image.addEventListener('error', useLocalImage, { once: true });
+}
+
 const toggle = document.querySelector('.nav-toggle');
 toggle?.addEventListener('click', () => {
     toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') === 'false'));

@@ -81,8 +81,12 @@ $buyer->request('/payment/webhook/', 404, []);
 [$filtered] = $buyer->request('/menu/?marinade=lemon&meat=kuritsa');
 check(str_contains($filtered, 'Куриный шашлык на лимоне') && !str_contains($filtered, 'Шашлык из свинины на лимоне')
     && str_contains($filtered, 'noindex,follow'), 'Filters');
-[$product] = $buyer->request('/blyuda/mangal-set/');
+[$product, $productHeaders] = $buyer->request('/blyuda/mangal-set/');
 check(str_contains($product, '"@type":"Product"') && str_contains($product, '"price":2490'), 'Product structured data');
+check(str_contains($product, 'src="https://cdn.jsdelivr.net/gh/glsfull/shashlykdostavka@' . getenv('SHASHLYK_MENU_CDN_REVISION') . '/public/assets/set.webp"')
+    && str_contains($product, 'data-local-src="/assets/set.webp"')
+    && preg_match('~img-src [^;]*https://cdn\.jsdelivr\.net;~', $productHeaders)
+    && str_starts_with($buyer->request('/assets/set.webp')[0], 'RIFF'), 'Pinned menu photo and local copy');
 $csrf = field($product, 'csrf');
 $buyer->request('/basket/add/', 403, ['product' => 1]);
 $buyer->request('/basket/add/', 303, ['csrf' => $csrf, 'product' => 1]);

@@ -21,6 +21,7 @@ function config(string $key): mixed
     static $config;
     $config ??= (is_file(dirname(__DIR__) . '/config.local.php') ? require dirname(__DIR__) . '/config.local.php' : []) + [
         'origin' => getenv('SHASHLYK_ORIGIN') ?: 'https://shashlykdostavka.ru',
+        'menu_cdn_revision' => getenv('SHASHLYK_MENU_CDN_REVISION') ?: '',
         'database' => getenv('SHASHLYK_DATABASE') ?: dirname(__DIR__) . '/var/store.sqlite',
         'orders_enabled' => getenv('SHASHLYK_ORDERS_ENABLED') === '1',
         'indexing_enabled' => getenv('SHASHLYK_INDEXING_ENABLED') === '1',
@@ -116,6 +117,14 @@ function token(): string
 function origin(string $path = ''): string
 {
     return rtrim(config('origin'), '/') . $path;
+}
+
+function menu_cdn(): string
+{
+    $revision = (string) config('menu_cdn_revision');
+    return preg_match('/\A[0-9a-f]{40}\z/', $revision)
+        ? 'https://cdn.jsdelivr.net/gh/glsfull/shashlykdostavka@' . $revision . '/public'
+        : '';
 }
 
 function start_session(): void

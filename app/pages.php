@@ -97,7 +97,7 @@ function product_page(array $product): array
     heading($title, $description, 'menu');
     ?>
 <section class="wrapper content split">
-<div class="product-photo"><?php if ($image): ?><img src="<?= e($image) ?>" alt="<?= e($title) ?>" width="640" height="460"><?php else: ?><?= svg('flame') ?><?php endif ?></div>
+<div class="product-photo"><?php if ($image): menu_photo($image, $title, 640, 460); else: ?><?= svg('flame') ?><?php endif ?></div>
 <div class="panel product-details">
 <p class="eyebrow"><?= e(CATEGORIES[$product['category']][0]) ?> · <?= e($product['weight']) ?></p>
 <p class="price"><?= money($product['price']) ?></p>

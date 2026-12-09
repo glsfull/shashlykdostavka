@@ -107,7 +107,7 @@ function web_page(string $path, string $title, string $description, string $main
 <link rel="icon" href="/assets/flame.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/store.css">
 <?php if ($path === '/'): ?><link rel="preload" href="/assets/hero.webp" as="image" fetchpriority="high"><?php endif ?>
-<script src="/assets/store.js" defer></script>
+<script src="/assets/store.js?v=2" defer></script>
 <script type="application/ld+json"><?= json_encode(['@context' => 'https://schema.org', '@graph' => $graph], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE) ?></script>
 </head>
 <body>
@@ -188,6 +188,14 @@ function order_key(): string
     return $key . '.' . hash_hmac('sha256', $key, $_SESSION['csrf']);
 }
 
+function menu_photo(string $path, string $alt, int $width, int $height, bool $lazy = false): void
+{
+    $cdn = menu_cdn();
+    ?>
+<img src="<?= e($cdn . $path) ?>" alt="<?= e($alt) ?>" width="<?= $width ?>" height="<?= $height ?>"<?= $lazy ? ' loading="lazy"' : '' ?><?= $cdn ? ' data-local-src="' . e($path) . '"' : '' ?>>
+    <?php
+}
+
 function cards(array $products): void
 {
     echo '<div class="cards">';
@@ -197,7 +205,7 @@ function cards(array $products): void
         ?>
 <article class="card">
 <a href="<?= e($url) ?>" class="card-image" tabindex="-1" aria-hidden="true">
-<?php if ($image): ?><img src="<?= e($image) ?>" alt="" width="480" height="340" loading="lazy"><?php else: ?><?= svg('flame') ?><?php endif ?>
+<?php if ($image): menu_photo($image, '', 480, 340, true); else: ?><?= svg('flame') ?><?php endif ?>
 </a>
 <div class="card-content"><p class="card-category"><?= e(CATEGORIES[$product['category']][0]) ?> <span>·</span> <?= e($product['weight']) ?></p>
 <h3><a href="<?= e($url) ?>"><?= e($product['name']) ?></a></h3>

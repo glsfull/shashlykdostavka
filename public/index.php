@@ -11,7 +11,8 @@ header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: no-referrer');
 header('Permissions-Policy: geolocation=(self), camera=(), microphone=()');
-header("Content-Security-Policy: default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' https://mc.yandex.ru https://*.google-analytics.com data:; frame-src https://yandex.ru; script-src 'self' https://mc.yandex.ru https://www.googletagmanager.com; connect-src 'self' https://mc.yandex.ru https://*.google-analytics.com https://*.analytics.google.com");
+$imageCdn = menu_cdn() ? ' https://cdn.jsdelivr.net' : '';
+header("Content-Security-Policy: default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' https://mc.yandex.ru https://*.google-analytics.com data:$imageCdn; frame-src https://yandex.ru; script-src 'self' https://mc.yandex.ru https://www.googletagmanager.com; connect-src 'self' https://mc.yandex.ru https://*.google-analytics.com https://*.analytics.google.com");
 
 try {
     if ($method === 'POST' && $path === '/payment/webhook/') {
