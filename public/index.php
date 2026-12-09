@@ -98,17 +98,21 @@ try {
                     if ($order['source'] === 'basket') {
                         unset($_SESSION['basket']);
                     }
-                    if ($order['payment_method'] === 'cash' && ($_SESSION['conversion_id'] ?? 0) < $order['id']) {
-                        $_SESSION['conversion_id'] = $order['id'];
-                        $_SESSION['commerce'] = ['event' => 'purchase', 'transaction_id' => (string) $order['id'], 'value' => $order['total'],
-                            'items' => rows('SELECT CAST(product_id AS TEXT) AS item_id, name AS item_name, price, quantity FROM order_items WHERE order_id = ?', [$order['id']])];
-                    }
-                    redirect('/zakaz/' . $order['token'] . '/');
+                    $_SESSION['recent_orders'][$order['id']] ??= ['token' => $order['token'], 'conversion' => false];
+                    $_SESSION['recent_orders'] = array_slice($_SESSION['recent_orders'], -20, null, true);
+                    redirect($order['payment_method'] === 'cash'
+                        ? '/zakaz/gotovo/' . $order['id'] . '/' : '/zakaz/' . $order['token'] . '/');
                 } catch (DomainException $error) {
                     flash($error->getMessage());
                     $product = input('mode') === 'quick' ? row('SELECT slug FROM products WHERE id = ?', [(int) input('product')]) : null;
                     redirect($product ? product_url($product) : '/korzina/');
                 }
+            case '/zakaz/ssylka/':
+                $recent = $_SESSION['recent_orders'][(int) input('order')] ?? null;
+                if ($recent) {
+                    redirect('/zakaz/' . $recent['token'] . '/');
+                }
+                break;
             case '/pay/':
                 rate_limit('pay', 15, 600);
                 $order = row('SELECT * FROM orders WHERE token = ?', [input('token')]);
@@ -153,11 +157,20 @@ try {
             $result = article_page($match[1]);
         } elseif ($path === '/korzina/') {
             $result = cart_page();
-        } elseif (preg_match('~^/zakaz/([a-f0-9]{48})/$~D', $path, $match) && ($order = row('SELECT * FROM orders WHERE token = ?', [$match[1]]))) {
-            if ($order['payment_method'] === 'online' && $order['payment_status'] === 'paid' && ($_SESSION['conversion_id'] ?? 0) < $order['id']) {
-                $_SESSION['conversion_id'] = $order['id'];
+        } elseif (preg_match('~^/zakaz/gotovo/([1-9][0-9]*)/$~D', $path, $match)
+            && ($recent = $_SESSION['recent_orders'][$match[1]] ?? null)
+            && ($order = row('SELECT * FROM orders WHERE id = ? AND token = ?', [$match[1], $recent['token']]))) {
+            if ($method === 'GET' && !$recent['conversion'] && ($order['payment_method'] === 'cash' || $order['payment_status'] === 'paid')) {
+                $_SESSION['recent_orders'][$order['id']]['conversion'] = true;
                 $_SESSION['commerce'] = ['event' => 'purchase', 'transaction_id' => (string) $order['id'], 'value' => $order['total'],
                     'items' => rows('SELECT CAST(product_id AS TEXT) AS item_id, name AS item_name, price, quantity FROM order_items WHERE order_id = ?', [$order['id']])];
+            }
+            $result = tracking_page($order, true);
+        } elseif (preg_match('~^/zakaz/([a-f0-9]{48})/$~D', $path, $match) && ($order = row('SELECT * FROM orders WHERE token = ?', [$match[1]]))) {
+            $recent = $_SESSION['recent_orders'][$order['id']] ?? null;
+            if ($method === 'GET' && $order['payment_method'] === 'online' && $order['payment_status'] === 'paid'
+                && $recent && !$recent['conversion']) {
+                redirect('/zakaz/gotovo/' . $order['id'] . '/');
             }
             $result = tracking_page($order);
         }

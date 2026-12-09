@@ -7,7 +7,8 @@ test_port=${SHASHLYK_TEST_PORT:-19183}
 export SHASHLYK_ORIGIN="http://127.0.0.1:$test_port"
 export SHASHLYK_DATABASE="$state/store.sqlite"
 export SHASHLYK_ORDERS_ENABLED=1 SHASHLYK_INDEXING_ENABLED=1
-php -S "127.0.0.1:$test_port" -t public public/router.php > "$state/server.log" 2>&1 &
+mkdir "$state/sessions"
+php -d "session.save_path=$state/sessions" -S "127.0.0.1:$test_port" -t public public/router.php > "$state/server.log" 2>&1 &
 server=$!
 cleanup() {
     kill "$server" 2>/dev/null || true
@@ -19,7 +20,7 @@ for attempt in {1..30}; do
     if curl --silent --fail "$SHASHLYK_ORIGIN/robots.txt" > /dev/null; then break; fi
     sleep .1
 done
-if ! php experiments/acceptance.php; then
+if ! php -d "session.save_path=$state/sessions" experiments/acceptance.php; then
     tail -100 "$state/server.log"
     exit 1
 fi

@@ -230,7 +230,7 @@ function cart_page(): array
     return [$title, $description, ob_get_clean(), [], true];
 }
 
-function tracking_page(array $order): array
+function tracking_page(array $order, bool $receipt = false): array
 {
     $title = 'Заказ №' . $order['id'];
     $description = 'Текущий статус и оплата заказа.';
@@ -240,10 +240,13 @@ function tracking_page(array $order): array
 <section class="wrapper content"><div class="panel tracking">
 <h2><?= e(STATUS[$order['status']]) ?></h2>
 <p><?= e(payment_label($order)) ?> · <?= money($order['total']) ?><?= $order['source'] === 'quick' ? ' без доставки до подтверждения' : '' ?></p>
-<?php if ($order['payment_method'] === 'online' && $order['status'] !== 'cancelled' && $order['payment_status'] === 'pending'): ?>
+<?php if (!$receipt && $order['payment_method'] === 'online' && $order['status'] !== 'cancelled' && $order['payment_status'] === 'pending'): ?>
 <form action="/pay/" method="post"><?= csrf_field() ?><input type="hidden" name="token" value="<?= e($order['token']) ?>"><button class="button">Перейти к оплате</button></form>
 <?php endif ?>
-<p>Сохраните ссылку. Обновите страницу, чтобы проверить статус, или позвоните нам по <a href="tel:<?= TEL ?>"><?= PHONE ?></a>.</p>
+<?php if ($receipt): ?>
+<form action="/zakaz/ssylka/" method="post"><?= csrf_field() ?><input type="hidden" name="order" value="<?= $order['id'] ?>"><button class="button outline">Получить ссылку для отслеживания</button></form>
+<?php endif ?>
+<p><?= $receipt ? 'По ссылке можно проверить статус заказа.' : 'Сохраните ссылку. Обновите страницу, чтобы проверить статус.' ?> Позвонить нам можно по <a href="tel:<?= TEL ?>"><?= PHONE ?></a>.</p>
 </div></section>
     <?php
     return [$title, $description, ob_get_clean(), [], true];

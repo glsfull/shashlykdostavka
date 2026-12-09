@@ -58,7 +58,9 @@ function admin_route(string $path, string $method): never
         });
         exit;
     }
-    $_SESSION['admin_activity'] = $now;
+    if ($section !== 'updates/') {
+        $_SESSION['admin_activity'] = $now;
+    }
     if (in_array($section, ADMIN_ONLY, true) && $user['role'] !== 'admin') {
         http_response_code(403);
         exit('Этот раздел доступен администратору.');

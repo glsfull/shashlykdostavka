@@ -39,6 +39,17 @@ final class Browser
         $size = curl_getinfo($this->handle, CURLINFO_HEADER_SIZE);
         return [substr($response, $size), substr($response, 0, $size)];
     }
+
+    public function sessionId(): string
+    {
+        foreach (curl_getinfo($this->handle, CURLINFO_COOKIELIST) as $cookie) {
+            $fields = explode("\t", $cookie);
+            if ($fields[5] === 'shashlyk_session') {
+                return $fields[6];
+            }
+        }
+        throw new RuntimeException('Session cookie not found');
+    }
 }
 
 function field(string $body, string $name): string
@@ -51,6 +62,7 @@ $password = 'Integration-test-only-934';
 set_account('test.admin', $password, 'admin', 'test');
 set_account('test.manager', $password, 'manager', 'test');
 $buyer = new Browser();
+query("INSERT INTO settings (name, value) VALUES ('metrika', '12345678')");
 [$home] = $buyer->request('/');
 check(str_contains($home, 'FAQPage') && str_contains($home, 'Доставляем по Москве?'), 'Home and FAQ');
 check(str_contains($buyer->request('/robots.txt')[0], 'Sitemap:'), 'Launch robots');
@@ -82,11 +94,21 @@ $form = [
 ];
 [, $accepted] = $buyer->request('/checkout/', 303, $form);
 [, $replayed] = $buyer->request('/checkout/', 303, $form);
-check((bool) preg_match('~Location: (/zakaz/[a-f0-9]{48}/)~i', $accepted, $parts)
-    && str_contains($replayed, $parts[1]) && (int) query('SELECT COUNT(*) FROM orders')->fetchColumn() === 1, 'Idempotent checkout');
+$receipt = '/zakaz/gotovo/1/';
+check(str_contains($accepted, $receipt) && str_contains($replayed, $receipt)
+    && (int) query('SELECT COUNT(*) FROM orders')->fetchColumn() === 1, 'Idempotent checkout');
+[$confirmation] = $buyer->request($receipt);
+check(str_contains($confirmation, 'data-commerce=') && str_contains($confirmation, '&quot;purchase&quot;')
+    && !str_contains($confirmation, $form['address']), 'Order purchase on confirmation page');
+check(!str_contains($buyer->request($receipt)[0], 'data-commerce='), 'Purchase event is emitted once');
+(new Browser())->request($receipt, 404);
+[, $permalink] = $buyer->request('/zakaz/ssylka/', 303, ['csrf' => field($confirmation, 'csrf'), 'order' => field($confirmation, 'order')]);
+check((bool) preg_match('~Location: (/zakaz/([a-f0-9]{48})/)~i', $permalink, $parts)
+    && !str_contains($confirmation, $parts[2]), 'Tracking token absent on analytics-enabled receipt');
 $tracking = $parts[1];
 [$body] = $buyer->request($tracking);
-check(str_contains($body, 'Новый') && str_contains($body, '2 880 ₽') && !str_contains($body, $form['address']), 'Checkout total and customer privacy');
+check(str_contains($body, 'Новый') && str_contains($body, '2 880 ₽') && !str_contains($body, $form['address'])
+    && !str_contains($body, 'data-metrika='), 'Checkout total and private tracking page');
 
 $buyer->request('/checkout/', 303, [
     'key' => field($product, 'key'), 'csrf' => $csrf, 'name' => 'Быстрый', 'phone' => '79990000002',
@@ -166,5 +188,25 @@ check(!reconcile_payment($pending, $badAmount), 'Reject mismatched online paymen
 check(reconcile_payment($pending, $providerResult) && reconcile_payment($pending, $providerResult), 'Apply confirmed payment twice safely');
 check(row('SELECT payment_status FROM orders WHERE id = 2')['payment_status'] === 'paid', 'Order marked paid');
 check((int) query("SELECT COUNT(*) FROM outbox WHERE event = 'status' AND reference = 2")->fetchColumn() === 2, 'Payment notification created once per channel');
+
+$onlineTracking = '/zakaz/' . $pending['token'] . '/';
+[, $returnHeaders] = $buyer->request($onlineTracking, 303);
+check(str_contains($returnHeaders, 'Location: /zakaz/gotovo/2/'), 'Paid return opens clean confirmation');
+[$paidReceipt] = $buyer->request('/zakaz/gotovo/2/');
+check(str_contains($paidReceipt, '&quot;purchase&quot;') && !str_contains($paidReceipt, $pending['token']), 'Paid event has no tracking token');
+$buyer->request($onlineTracking);
+
+session_name('shashlyk_session');
+session_id($admin->sessionId());
+session_start();
+$lastActivity = time() - 1790;
+$_SESSION['admin_activity'] = $lastActivity;
+session_write_close();
+$admin->request('/crm/updates/');
+session_start();
+check($_SESSION['admin_activity'] === $lastActivity, 'Background polling must not extend an admin session');
+$_SESSION['admin_activity'] = time() - 1810;
+session_write_close();
+$admin->request('/crm/updates/', 303);
 
 echo "Acceptance checks passed.\n";

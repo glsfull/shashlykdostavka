@@ -77,11 +77,12 @@ function web_page(string $path, string $title, string $description, string $main
         $crumbs[] = ['@type' => 'ListItem', 'position' => count($crumbs) + 1, 'name' => $title, 'item' => $canonical];
         $graph[] = ['@type' => 'BreadcrumbList', 'itemListElement' => $crumbs];
     }
-    $tracking = str_starts_with($path, '/zakaz/') || $noindex && $path !== '/korzina/';
-    $meter = $tracking ? '' : trim($settings['metrika'] ?? '');
-    $ga = $tracking ? '' : trim($settings['ga'] ?? '');
+    $receipt = str_starts_with($path, '/zakaz/gotovo/') && http_response_code() !== 404;
+    $analyticsExcluded = $noindex && $path !== '/korzina/' && !$receipt;
+    $meter = $analyticsExcluded ? '' : trim($settings['metrika'] ?? '');
+    $ga = $analyticsExcluded ? '' : trim($settings['ga'] ?? '');
     $commerce = '';
-    if (!$tracking && isset($_SESSION['commerce'])) {
+    if (!$analyticsExcluded && isset($_SESSION['commerce'])) {
         if ($meter || $ga) {
             $commerce = json_encode($_SESSION['commerce'], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
         }
