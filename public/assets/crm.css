@@ -1,0 +1,19 @@
+.crm-header { background: var(--coal); border-bottom: 1px solid var(--stroke); margin-bottom: 18px; }
+.crm-header .wrapper { min-height: 74px; display: flex; align-items: center; gap: 12px; }
+.crm-header span:not(.brand span) { margin-left: auto; font-size: .85rem; }
+.crm-main { padding: 14px 0 46px; }
+.crm-main h1 { margin-bottom: 20px; }
+.crm-main h2 { font-size: 1.65rem; }
+.crm-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 188px), 1fr)); gap: 12px; margin-bottom: 22px; }
+.metric { display: grid; gap: 5px; text-decoration: none; }
+.metric strong { font: 700 1.8rem var(--display); color: var(--hot); }
+.metric span, .metric small { color: var(--muted); }
+.table-wrap { overflow: auto; border: 1px solid var(--stroke); border-radius: 12px; }
+table { border-collapse: collapse; width: 100%; text-align: left; }
+th, td { padding: 10px 12px; min-width: max-content; }
+th { background: var(--coal); color: var(--muted); }
+td { border-top: 1px solid var(--stroke); }
+.status { color: #ffbc98; }
+.crm .inquiry { margin-bottom: 12px; }
+.account { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-bottom: 9px; }
+.crm .content-links a { align-self: center; }
