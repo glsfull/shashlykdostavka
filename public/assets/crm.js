@@ -5,7 +5,7 @@ if (badge) {
     setInterval(async () => {
         if (document.hidden) return;
         try {
-            const response = await fetch('/crm/updates/', {redirect: 'error'});
+            const response = await fetch('/admin/updates/', {redirect: 'error'});
             if (response.ok) {
                 const {new: count} = await response.json();
                 if (badge.textContent !== String(count)) badge.textContent = String(count);

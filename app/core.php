@@ -254,7 +254,25 @@ function category_names(): array
 
 function product_url(array $product): string
 {
-    return '/blyuda/' . $product['slug'] . '/';
+    $slug = $product['slug'];
+    return '/blyuda/' . (product_url_slugs()[$slug] ?? $slug) . '/';
+}
+
+function product_url_slugs(): array
+{
+    static $slugs;
+    if ($slugs === null) {
+        $placeholders = implode(', ', array_fill(0, count(PRODUCT_URL_SLUGS), '?'));
+        $occupied = query("SELECT slug FROM products WHERE slug IN ($placeholders)", array_values(PRODUCT_URL_SLUGS))->fetchAll(PDO::FETCH_COLUMN);
+        $slugs = array_diff(PRODUCT_URL_SLUGS, $occupied);
+    }
+    return $slugs;
+}
+
+function product_by_url_slug(string $slug): ?array
+{
+    $original = array_search($slug, product_url_slugs(), true);
+    return row('SELECT * FROM products WHERE slug = ?', [$original === false ? $slug : $original]);
 }
 
 function product_image(array $product): string

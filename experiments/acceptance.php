@@ -71,11 +71,15 @@ check(str_contains($buyer->request('/robots.txt')[0], 'Sitemap:'), 'Launch robot
 [$sitemap] = $buyer->request('/sitemap.xml');
 $links = simplexml_load_string($sitemap);
 check($links instanceof SimpleXMLElement && count($links->url) === 35, 'Sitemap completeness');
+$titles = $descriptions = [];
 foreach ($links->url as $link) {
     $url = parse_url((string) $link->loc, PHP_URL_PATH);
     [$body] = $buyer->request($url);
-    check(substr_count($body, '<h1>') === 1 && str_contains($body, 'name="description"')
-        && str_contains($body, 'rel="canonical"'), 'Public metadata ' . $url);
+    check(substr_count($body, '<h1>') === 1 && preg_match('~<title>(.+?)</title>~u', $body, $title)
+        && preg_match('~<meta name="description" content="([^"]+)">~u', $body, $description)
+        && str_contains($body, 'rel="canonical" href="' . (string) $link->loc . '"'), 'Public metadata ' . $url);
+    check(!isset($titles[$title[1]]) && !isset($descriptions[$description[1]]), 'Distinct metadata ' . $url);
+    $titles[$title[1]] = $descriptions[$description[1]] = true;
     if (str_starts_with($url, '/blog/') && $url !== '/blog/') {
         check(substr_count($body, '<figure class="article-figure">') >= 5
             && preg_match('/[7-9] мин чтения/u', $body), 'Illustrations and reading time ' . $url);
@@ -87,6 +91,23 @@ foreach ($links->url as $link) {
 $buyer->request('/unknown-page/', 404);
 $buyer->request('/menu', 301);
 $buyer->request('/payment/webhook/', 404, []);
+[, $oldProduct] = $buyer->request('/blyuda/svinina-specii/?from=menu', 301);
+$neckPath = '/blyuda/shashlyk-iz-svinoj-shei/';
+check(str_contains($oldProduct, 'Location: ' . $neckPath . '?from=menu')
+    && !str_contains($sitemap, '/blyuda/svinina-specii/') && str_contains($sitemap, $neckPath), 'Product redirect and canonical sitemap');
+check(str_contains($buyer->request('/blyuda/svinina-specii', 301)[1], 'Location: ' . $neckPath), 'Single redirect from slashless legacy product URL');
+[$neck] = $buyer->request($neckPath);
+check(str_contains($neck, '<title>Шашлык из свиной шеи с доставкой по Москве')
+    && str_contains($neck, 'name="description" content="Шашлык из свиной шеи')
+    && str_contains($neck, 'rel="canonical" href="' . origin($neckPath) . '"'), 'Product has aligned title, description and canonical');
+preg_match('~<script type="application/ld\+json">(.*?)</script>~s', $neck, $structured);
+$graph = array_column(json_decode($structured[1], true, flags: JSON_THROW_ON_ERROR)['@graph'], null, '@type');
+$categoryUrl = '/menu/na-pripravah/';
+check(($graph['Product']['url'] ?? null) === origin($neckPath)
+    && ($graph['Product']['offers']['url'] ?? null) === origin($neckPath)
+    && ($graph['BreadcrumbList']['itemListElement'][2]['item'] ?? null) === origin($categoryUrl)
+    && str_contains($neck, 'class="breadcrumbs"') && str_contains($neck, 'href="' . $categoryUrl . '">Шашлык на приправах</a>')
+    && str_contains($neck, 'class="wrapper content dish-profile"'), 'Product, breadcrumbs and full-width detail');
 [$filtered] = $buyer->request('/menu/?marinade=lemon&meat=kuritsa');
 check(str_contains($filtered, 'Куриный шашлык на лимоне') && !str_contains($filtered, 'Шашлык из свинины на лимоне')
     && str_contains($filtered, 'noindex,follow'), 'Filters');
@@ -154,10 +175,15 @@ $manager->request('/crm/clients/', 303, ['csrf' => $managerCsrf, 'id' => 1]);
 check((int) query("SELECT COUNT(*) FROM orders WHERE source = 'repeat'")->fetchColumn() === 1, 'Repeat order');
 
 $admin = new Browser();
-[$login] = $admin->request('/crm/login/');
-$admin->request('/crm/login/', 303, ['csrf' => field($login, 'csrf'), 'username' => 'test.admin', 'password' => $password]);
-[$dashboard] = $admin->request('/crm/');
-check(str_contains($dashboard, 'Популярные блюда') && str_contains($dashboard, 'сессий'), 'Dashboard');
+[, $gate] = $admin->request('/admin/', 303);
+check(str_contains($gate, 'Location: /admin/login/') && str_contains($gate, 'X-Robots-Tag: noindex, nofollow')
+    && str_contains($buyer->request('/robots.txt')[0], 'Disallow: /admin/'), 'Private admin entry point');
+[$login] = $admin->request('/admin/login/');
+set_account('admin@example.test', $password, 'admin', 'test');
+$admin->request('/admin/login/', 303, ['csrf' => field($login, 'csrf'), 'username' => 'admin@example.test', 'password' => $password]);
+[$dashboard] = $admin->request('/admin/');
+check(str_contains($dashboard, 'Популярные блюда') && str_contains($dashboard, 'сессий')
+    && str_contains($dashboard, 'href="/admin/orders/"'), 'Dashboard and canonical admin navigation');
 preg_match('~href="(/assets/vendor/tabler-[^"]+\.css)"~', $dashboard, $theme);
 check(isset($theme[1]) && str_contains($admin->request($theme[1])[0], '.row-cards{'), 'CRM theme loads');
 [$csv, $headers] = $admin->request('/crm/export/?status=confirmed');

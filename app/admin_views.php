@@ -10,16 +10,16 @@ function admin_shell(string $title, ?array $user, callable $render, string $sect
 <html lang="ru" data-bs-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e($title) ?> | CRM · <?= BRAND ?></title><link rel="icon" href="/assets/flame.svg" type="image/svg+xml">
 <?php if ($user): ?><link rel="stylesheet" href="/assets/vendor/tabler-1.8.2.min.css"><?php endif ?>
-<link rel="stylesheet" href="/assets/store.css?v=3"><link rel="stylesheet" href="/assets/crm.css"><?php if ($section === '' && $user): ?><script src="/assets/crm.js" defer></script><?php endif ?></head>
+<link rel="stylesheet" href="/assets/store.css?v=4"><link rel="stylesheet" href="/assets/crm.css"><?php if ($section === '' && $user): ?><script src="/assets/crm.js?v=2" defer></script><?php endif ?></head>
 <body class="crm">
 <a class="skip" href="#main">К содержанию</a>
 <header class="crm-header"><div class="wrapper"><?= brand() ?>
 <?php if ($user): ?><span><?= e($user['username']) ?> · <?= $user['role'] === 'admin' ? 'Администратор' : 'Менеджер' ?></span>
-<form action="/crm/logout/" method="post"><?= csrf_field() ?><button class="button outline">Выйти</button></form><?php endif ?>
+<form action="/admin/logout/" method="post"><?= csrf_field() ?><button class="button outline">Выйти</button></form><?php endif ?>
 </div></header>
 <?php if ($user): ?><nav class="wrapper categories" aria-label="Разделы CRM">
 <?php foreach (ADMIN_SECTIONS as $link => $text): ?>
-<?php if ($user['role'] === 'admin' || !in_array($link, ADMIN_ONLY, true)): ?><a href="/crm/<?= e($link) ?>"<?= $section === $link ? ' aria-current="page"' : '' ?>><?= e($text) ?></a><?php endif ?>
+<?php if ($user['role'] === 'admin' || !in_array($link, ADMIN_ONLY, true)): ?><a href="/admin/<?= e($link) ?>"<?= $section === $link ? ' aria-current="page"' : '' ?>><?= e($text) ?></a><?php endif ?>
 <?php endforeach ?></nav><?php endif ?>
 <main class="wrapper crm-main" id="main">
 <h1><?= e($title) ?></h1>
@@ -42,7 +42,7 @@ function admin_dashboard(): void
     ?>
 <div class="row row-cards crm-metrics">
 <?php foreach ($labels as $key => $label): ?>
-<div class="col-6 col-lg-3"><a class="card card-link h-100" href="/crm/orders/?status=<?= e($key) ?>"><div class="card-body metric"><span><?= e($label) ?></span><strong<?= $key === 'new' ? ' data-new-orders aria-live="polite"' : '' ?>><?= (int) ($counts[$key] ?? 0) ?></strong></div></a></div>
+<div class="col-6 col-lg-3"><a class="card card-link h-100" href="/admin/orders/?status=<?= e($key) ?>"><div class="card-body metric"><span><?= e($label) ?></span><strong<?= $key === 'new' ? ' data-new-orders aria-live="polite"' : '' ?>><?= (int) ($counts[$key] ?? 0) ?></strong></div></a></div>
 <?php endforeach ?></div>
 <h2>Продажи</h2>
 <div class="row row-cards crm-metrics">
@@ -70,7 +70,7 @@ foreach ($top as $item): ?><p><?= e($item['name']) ?> · <?= (int) $item['quanti
 <?php
 $recent = rows('SELECT * FROM orders ORDER BY id DESC LIMIT 5');
 if (!$recent) { echo '<p>Новых заказов пока нет.</p>'; }
-foreach ($recent as $order): ?><p><a href="/crm/orders/?id=<?= $order['id'] ?>">№ <?= $order['id'] ?> · <?= e(STATUS[$order['status']]) ?></a> · <?= money($order['total']) ?> · <?= e(local_date($order['created'])) ?></p><?php endforeach ?>
+foreach ($recent as $order): ?><p><a href="/admin/orders/?id=<?= $order['id'] ?>">№ <?= $order['id'] ?> · <?= e(STATUS[$order['status']]) ?></a> · <?= money($order['total']) ?> · <?= e(local_date($order['created'])) ?></p><?php endforeach ?>
 </section></div>
     <?php
 }
@@ -139,10 +139,10 @@ function admin_orders(): void
 <label>Статус<select name="status"><?= options(['' => 'Все статусы', 'active' => 'В работе'] + STATUS, param('status')) ?></select></label>
 <label>Источник<select name="source"><?= options(['' => 'Все источники'] + order_sources(), param('source')) ?></select></label>
 <?= label('date', 'Дата', 'date', param('date'), false) ?><button class="button">Найти</button>
-<?php if (row('SELECT role FROM users WHERE username = ?', [$_SESSION['admin_user']])['role'] === 'admin'): ?><a href="/crm/export/?<?= e(http_build_query(array_intersect_key($_GET, array_flip(['q', 'status', 'source', 'date'])))) ?>">Экспорт CSV</a><?php endif ?>
+<?php if (row('SELECT role FROM users WHERE username = ?', [$_SESSION['admin_user']])['role'] === 'admin'): ?><a href="/admin/export/?<?= e(http_build_query(array_intersect_key($_GET, array_flip(['q', 'status', 'source', 'date'])))) ?>">Экспорт CSV</a><?php endif ?>
 </form>
 <?php order_table(array_slice($orders, 0, 50)); ?>
-<?php pager('/crm/orders/', array_intersect_key($_GET, array_flip(['q', 'status', 'source', 'date'])), $page, count($orders) > 50);
+<?php pager('/admin/orders/', array_intersect_key($_GET, array_flip(['q', 'status', 'source', 'date'])), $page, count($orders) > 50);
 }
 
 function order_table(array $orders): void
@@ -155,7 +155,7 @@ function order_table(array $orders): void
 <div class="table-responsive table-wrap" tabindex="0" role="region" aria-label="Таблица заказов"><table>
 <thead><tr><th>Заказ</th><th>Дата, МСК</th><th>Клиент</th><th>Статус</th><th>Оплата</th><th>Сумма</th><th>Источник</th></tr></thead>
 <tbody><?php foreach ($orders as $order): ?><tr>
-<td><a href="/crm/orders/?id=<?= $order['id'] ?>">№ <?= $order['id'] ?></a></td><td><?= e(local_date($order['created'])) ?></td><td><?= e($order['customer_name']) ?></td>
+<td><a href="/admin/orders/?id=<?= $order['id'] ?>">№ <?= $order['id'] ?></a></td><td><?= e(local_date($order['created'])) ?></td><td><?= e($order['customer_name']) ?></td>
 <td><span class="status"><?= e(STATUS[$order['status']]) ?></span></td><td><?= e(payment_label($order)) ?></td><td><?= money($order['total']) ?></td><td><?= e(order_sources()[$order['source']]) ?></td>
 </tr><?php endforeach ?></tbody></table></div>
     <?php
@@ -172,11 +172,11 @@ function admin_order_detail(int $id): void
     $items = rows('SELECT * FROM order_items WHERE order_id = ?', [$id]);
     $choices = array_intersect_key(STATUS, array_flip([$order['status'], ...NEXT_STATUS[$order['status']]]));
     ?>
-<p><a href="/crm/orders/">← Список заказов</a></p>
+<p><a href="/admin/orders/">← Список заказов</a></p>
 <div class="split">
 <section class="panel"><h2>Заказ № <?= $order['id'] ?></h2>
 <p><?= e(local_date($order['created'])) ?> · <?= e(order_sources()[$order['source']]) ?></p>
-<p><a href="/crm/clients/?phone=<?= rawurlencode($order['customer_phone']) ?>"><?= e($order['customer_name'] ?: 'История клиента') ?></a> · <a href="tel:<?= e($order['customer_phone']) ?>"><?= e($order['customer_phone']) ?></a></p>
+<p><a href="/admin/clients/?phone=<?= rawurlencode($order['customer_phone']) ?>"><?= e($order['customer_name'] ?: 'История клиента') ?></a> · <a href="tel:<?= e($order['customer_phone']) ?>"><?= e($order['customer_phone']) ?></a></p>
 <ul><?php foreach ($items as $item): ?><li><?= e($item['name']) ?> × <?= $item['quantity'] ?> — <?= money($item['quantity'] * $item['price']) ?></li><?php endforeach ?></ul>
 <?php if ($order['discount']): ?><p>Скидка <?= PROMO ?> · <?= money($order['discount']) ?></p><?php endif ?>
 <?php if ($address = order_address($order)): ?><p><?= e($address) ?></p><?php endif ?>
@@ -227,9 +227,9 @@ function admin_clients(): void
     echo '<form class="filter panel">' . label('q', 'Имя или телефон', 'search', $term, false) . '<button class="button">Найти</button></form>';
     if (!$clients) { echo '<p>Клиенты не найдены.</p>'; }
     foreach (array_slice($clients, 0, 50) as $client): ?>
-<p><a href="/crm/clients/?phone=<?= rawurlencode($client['phone']) ?>"><?= e($client['name'] ?: $client['phone']) ?> · <?= e($client['phone']) ?></a> · заказов <?= $client['quantity'] ?></p>
+<p><a href="/admin/clients/?phone=<?= rawurlencode($client['phone']) ?>"><?= e($client['name'] ?: $client['phone']) ?> · <?= e($client['phone']) ?></a> · заказов <?= $client['quantity'] ?></p>
 <?php endforeach;
-    pager('/crm/clients/', ['q' => $term], $page, count($clients) > 50);
+    pager('/admin/clients/', ['q' => $term], $page, count($clients) > 50);
 }
 
 function admin_inquiries(): void
@@ -245,7 +245,7 @@ function admin_inquiries(): void
 <?php if ($inquiry['type'] === 'review'): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $inquiry['id'] ?>"><input type="hidden" name="approved" value="<?= $inquiry['approved'] ? '0' : '1' ?>"><button class="button outline"><?= $inquiry['approved'] ? 'Снять с публикации' : 'Опубликовать' ?></button></form><?php endif ?>
 </article>
     <?php endforeach;
-    pager('/crm/inquiries/', [], $page, count($inquiries) > 50);
+    pager('/admin/inquiries/', [], $page, count($inquiries) > 50);
 }
 
 function admin_products(): void
@@ -254,9 +254,9 @@ function admin_products(): void
     $product = $id ? row('SELECT * FROM products WHERE id = ?', [$id]) : null;
     $profile = $product ? dish_details($product) : [];
     ?>
-<div class="split"><div><p><a class="button outline" href="/crm/products/">Добавить блюдо</a></p>
+<div class="split"><div><p><a class="button outline" href="/admin/products/">Добавить блюдо</a></p>
 <?php foreach (rows('SELECT * FROM products ORDER BY category, id') as $item): ?>
-<p><a href="/crm/products/?id=<?= $item['id'] ?>"><?= e($item['name']) ?></a> · <?= money($item['price']) ?><?= $item['available'] ? '' : ' · стоп-лист' ?></p>
+<p><a href="/admin/products/?id=<?= $item['id'] ?>"><?= e($item['name']) ?></a> · <?= money($item['price']) ?><?= $item['available'] ? '' : ' · стоп-лист' ?></p>
 <?php endforeach ?></div>
 <form method="post" class="panel form"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int) ($product['id'] ?? 0) ?>">
 <h2><?= $product ? 'Редактировать блюдо' : 'Добавить блюдо' ?></h2>
@@ -285,8 +285,8 @@ function admin_zones(): void
     $id = (int) param('id');
     $zone = $id ? row('SELECT * FROM zones WHERE id = ?', [$id]) : null;
     ?>
-<div class="split"><div><p><a class="button outline" href="/crm/zones/">Добавить зону</a></p>
-<?php foreach (rows('SELECT * FROM zones ORDER BY id') as $item): ?><p><a href="/crm/zones/?id=<?= $item['id'] ?>"><?= e($item['name']) ?></a> · <?= money($item['fee']) ?><?= $item['available'] ? '' : ' · отключена' ?></p><?php endforeach ?></div>
+<div class="split"><div><p><a class="button outline" href="/admin/zones/">Добавить зону</a></p>
+<?php foreach (rows('SELECT * FROM zones ORDER BY id') as $item): ?><p><a href="/admin/zones/?id=<?= $item['id'] ?>"><?= e($item['name']) ?></a> · <?= money($item['fee']) ?><?= $item['available'] ? '' : ' · отключена' ?></p><?php endforeach ?></div>
 <form method="post" class="panel form"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int) ($zone['id'] ?? 0) ?>">
 <h2><?= $zone ? 'Редактировать зону' : 'Добавить зону' ?></h2>
 <?= label('name', 'Название', 'text', $zone['name'] ?? '') ?>
@@ -349,7 +349,7 @@ function admin_users(): void
 <?php endforeach ?></div>
 <form class="form panel" method="post"><?= csrf_field() ?>
 <h2>Добавить сотрудника или заменить пароль</h2>
-<?= label('username', 'Имя пользователя') ?><?= label('new_password', 'Новый пароль (не менее 14 символов)', 'password') ?>
+<?= label('username', 'Почта или имя пользователя') ?><?= label('new_password', 'Новый пароль (не менее 14 символов)', 'password') ?>
 <label>Роль<select name="role"><?= options(['manager' => 'Менеджер', 'admin' => 'Администратор']) ?></select></label>
 <button class="button">Сохранить</button></form></div>
     <?php
@@ -369,7 +369,7 @@ function admin_audit(): void
     foreach (array_slice($audit, 0, 100) as $event): ?>
 <p><?= e(local_date($event['created'])) ?> · <?= e($event['actor']) ?> · <?= e($event['action']) ?> <?= e($event['details']) ?></p>
     <?php endforeach;
-    pager('/crm/audit/', [], $page, count($audit) > 100);
+    pager('/admin/audit/', [], $page, count($audit) > 100);
 }
 
 function admin_export(string $actor): never

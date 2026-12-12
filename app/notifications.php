@@ -14,7 +14,7 @@ function notification_content(array $event): ?array
         $title = match ($inquiry['type']) {
             'review' => 'Новый отзыв', 'callback' => 'Заявка на звонок', default => 'Новое обращение',
         };
-        return [$title . ' №' . $id, origin('/crm/inquiries/')];
+        return [$title . ' №' . $id, origin('/admin/inquiries/')];
     }
     $order = row('SELECT id, status, payment_method, payment_status FROM orders WHERE id = ?', [$id]);
     if (!$order) {
@@ -22,7 +22,7 @@ function notification_content(array $event): ?array
     }
     return [
         $event['event'] === 'order' ? 'Новый заказ №' . $id : 'Заказ №' . $id . ' · ' . STATUS[$order['status']] . ' · ' . payment_label($order),
-        origin('/crm/orders/?id=' . $id),
+        origin('/admin/orders/?id=' . $id),
     ];
 }
 

@@ -14,10 +14,9 @@ const IMAGES = [
     'potato' => 'Картофель', 'mors' => 'Морс',
 ];
 
-function admin_route(string $path, string $method): never
+function admin_route(string $section, string $method): never
 {
     header('X-Robots-Tag: noindex, nofollow');
-    $section = substr($path, strlen('/crm/'));
     if ($method === 'POST') {
         check_csrf();
     }
@@ -42,18 +41,19 @@ function admin_route(string $path, string $method): never
                 $_SESSION['admin_user'] = $name;
                 $_SESSION['admin_activity'] = $now;
                 audit($name, 'login', '');
-                redirect('/crm/');
+                redirect('/admin/');
             }
             audit('anonymous', 'failed_login', '');
             flash('Неверные данные входа.');
-            redirect('/crm/login/');
+            redirect('/admin/login/');
         }
         if ($section !== 'login/') {
-            redirect('/crm/login/');
+            redirect('/admin/login/');
         }
         admin_shell('Вход в CRM', null, static function (): void {
-            echo '<form method="post" class="form panel">' . csrf_field() .
-                label('username', 'Имя пользователя') . label('password', 'Пароль', 'password') .
+            echo '<form method="post" action="/admin/login/" class="form panel">' . csrf_field() .
+                '<label>Почта или имя пользователя<input type="text" name="username" maxlength="64" autocomplete="username" required></label>' .
+                '<label>Пароль<input type="password" name="password" autocomplete="current-password" required></label>' .
                 '<button class="button">Войти</button></form>';
         });
         exit;
@@ -70,7 +70,7 @@ function admin_route(string $path, string $method): never
             unset($_SESSION['admin_user'], $_SESSION['admin_activity']);
             session_regenerate_id(true);
             $_SESSION['csrf'] = token();
-            redirect('/crm/login/');
+            redirect('/admin/login/');
         }
         try {
             admin_save($section, $user['username']);
@@ -79,7 +79,7 @@ function admin_route(string $path, string $method): never
             flash($error->getMessage());
         }
         $target = in_array($section, ['orders/', 'products/', 'zones/', 'clients/'], true) ? (int) input('id') : 0;
-        redirect('/crm/' . $section . ($target > 0 ? '?id=' . $target : ''));
+        redirect('/admin/' . $section . ($target > 0 ? '?id=' . $target : ''));
     }
     if ($section === 'updates/') {
         header('Content-Type: application/json');
@@ -133,7 +133,7 @@ function admin_save(string $section, string $actor): void
             save_settings($actor);
             break;
         case 'users/':
-            $username = mb_strtolower(input('username', 48));
+            $username = mb_strtolower(input('username', 64));
             if (input('action') === 'remove') {
                 if ($username === $actor) {
                     throw new DomainException('Свою учётную запись удалить нельзя.');
@@ -152,10 +152,13 @@ function admin_save(string $section, string $actor): void
 
 function set_account(string $username, string $password, string $role, string $actor): void
 {
-    if (!preg_match('/^[a-z0-9._-]{3,48}$/D', $username) || !in_array($role, ['admin', 'manager'], true)
+    $username = mb_strtolower($username);
+    $validName = preg_match('/^[a-z0-9._-]{3,48}$/D', $username)
+        || (strlen($username) <= 64 && filter_var($username, FILTER_VALIDATE_EMAIL));
+    if (!$validName || !in_array($role, ['admin', 'manager'], true)
         || strlen($password) < 14 || strlen($password) > 72
         || ($username === $actor && $role !== 'admin')) {
-        throw new DomainException('Проверьте имя, роль и пароль (14–72 байта). Нельзя понизить свою роль.');
+        throw new DomainException('Проверьте почту или имя, роль и пароль (14–72 байта). Нельзя понизить свою роль.');
     }
     query('INSERT INTO users(username, password_hash, role) VALUES (?, ?, ?) ON CONFLICT(username) DO UPDATE SET password_hash = excluded.password_hash, role = excluded.role', [
         $username, password_hash($password, PASSWORD_DEFAULT), $role,
@@ -245,7 +248,7 @@ function repeat_order(string $actor): never
         audit($actor, 'order_repeated', '#' . $id . ' → #' . $new);
         db()->exec('COMMIT');
         flash('Повторный заказ создан по текущим ценам.');
-        redirect('/crm/orders/?id=' . $new);
+        redirect('/admin/orders/?id=' . $new);
     } catch (Throwable $error) {
         db()->exec('ROLLBACK');
         throw $error;
@@ -284,7 +287,8 @@ function save_product(string $actor): void
         }
         $profile = [input('detail', 4000), input('composition', 2000), ...$nutrition];
     }
-    if (!$id && (!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $slug) || row('SELECT id FROM products WHERE slug = ?', [$slug]))) {
+    if (!$id && (!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $slug) || in_array($slug, PRODUCT_URL_SLUGS, true)
+        || row('SELECT id FROM products WHERE slug = ?', [$slug]))) {
         throw new DomainException('Укажите уникальный адрес латинскими буквами, цифрами и дефисами.');
     }
     db()->beginTransaction();

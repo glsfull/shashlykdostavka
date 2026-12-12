@@ -30,7 +30,7 @@ try {
     if ($method !== 'POST' && $path === '/robots.txt') {
         header('Content-Type: text/plain; charset=UTF-8');
         echo indexing_enabled()
-            ? "User-agent: *\nDisallow: /crm/\nDisallow: /payment/\nDisallow: /basket/\nDisallow: /inquiry/\nDisallow: /checkout/\nDisallow: /kabinet/\nDisallow: /zakaz/\nSitemap: $origin/sitemap.xml\n"
+            ? "User-agent: *\nDisallow: /admin/\nDisallow: /crm/\nDisallow: /payment/\nDisallow: /basket/\nDisallow: /inquiry/\nDisallow: /checkout/\nDisallow: /kabinet/\nDisallow: /zakaz/\nSitemap: $origin/sitemap.xml\n"
             : "User-agent: *\nDisallow: /\n";
         exit;
     }
@@ -54,14 +54,20 @@ try {
         exit;
     }
     header('Cache-Control: private, no-store');
-    if ($method !== 'POST' && preg_match('~^/(?:[a-z0-9-]+/)*[a-z0-9-]+$~D', $path)) {
+    $product = null;
+    if ($method !== 'POST' && preg_match('~^/blyuda/([a-z0-9-]+)/?$~D', $path, $match)) {
+        $product = product_by_url_slug($match[1]);
+    }
+    $normalized = $product ? product_url($product) : rtrim($path, '/') . '/';
+    if ($method !== 'POST' && $normalized !== $path
+        && ($product || preg_match('~^/(?:[a-z0-9-]+/)*[a-z0-9-]+$~D', $path))) {
         $search = $_SERVER['QUERY_STRING'] ?? '';
-        redirect($path . '/' . ($search ? '?' . $search : ''), 301);
+        redirect($normalized . ($search ? '?' . $search : ''), 301);
     }
     start_session();
-    if (str_starts_with($path, '/crm/')) {
+    if (preg_match('~^/(?:admin|crm)/(.*)$~D', $path, $adminPath)) {
         require dirname(__DIR__) . '/app/admin.php';
-        admin_route($path, $method);
+        admin_route($adminPath[1], $method);
         exit;
     }
     if ($method === 'POST') {
@@ -159,7 +165,7 @@ try {
             $result = menu_page('');
         } elseif (preg_match('~^/menu/([a-z0-9-]+)/$~D', $path, $match) && isset(CATEGORIES[$match[1]])) {
             $result = menu_page($match[1]);
-        } elseif (preg_match('~^/blyuda/([a-z0-9-]+)/$~D', $path, $match) && ($product = row('SELECT * FROM products WHERE slug = ?', [$match[1]]))) {
+        } elseif ($product) {
             $_SESSION['commerce'] ??= ['event' => 'view_item', 'value' => $product['price'], 'items' => [['item_id' => (string) $product['id'], 'item_name' => $product['name'], 'price' => $product['price']]]];
             $result = product_page($product);
         } elseif (isset(PAGES[$path])) {
