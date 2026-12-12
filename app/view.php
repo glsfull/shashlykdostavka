@@ -8,7 +8,7 @@ const PAGES = [
     '/dostavka/' => ['Доставка и оплата шашлыка в Москве', 'Зоны доставки, минимальный заказ и способы оплаты на сайте «Шашлык доставка».'],
     '/o-kompanii/' => ['О компании', 'Как устроены меню и заказ «Шашлык доставка».'],
     '/otzyvy/' => ['Отзывы о доставке', 'Оставьте отзыв о заказе. Опубликованные отзывы проходят модерацию.'],
-    '/kontakty/' => ['Контакты', 'Телефон и мессенджеры «Шашлык доставка» для заказов по Москве.'],
+    '/kontakty/' => ['Контакты доставки шашлыка в Москве', 'Телефон, WhatsApp и Telegram службы доставки шашлыка. Адрес шоурума на Волжском бульваре и связь по заказам.'],
     '/blog/' => ['Гид по шашлыку', 'Как выбрать шашлык, рассчитать порции и подобрать маринад.'],
     '/privacy/' => ['Политика конфиденциальности', 'Как используются контактные данные и сведения о заказе.'],
     '/oferta/' => ['Публичная оферта', 'Условия оформления, подтверждения и доставки заказа.'],
@@ -47,7 +47,7 @@ function brand(): string
     return '<a class="brand" href="/" aria-label="Шашлык доставка, главная">' . svg('flame') . '<span>Шашлык<b>доставка</b></span></a>';
 }
 
-function web_page(string $path, string $title, string $description, string $main, array $schema = [], bool $noindex = false): void
+function web_page(string $path, string $title, string $description, string $main, array $schema = [], bool $noindex = false, array $parents = []): void
 {
     $settings = settings();
     $canonical = origin($path);
@@ -66,13 +66,10 @@ function web_page(string $path, string $title, string $description, string $main
         $graph[] = $schema;
     }
     if ($path !== '/' && !$noindex) {
-        $crumbs = [['@type' => 'ListItem', 'position' => 1, 'name' => 'Главная', 'item' => origin('/')]];
-        if (str_starts_with($path, '/blyuda/') || (str_starts_with($path, '/menu/') && $path !== '/menu/')) {
-            $crumbs[] = ['@type' => 'ListItem', 'position' => 2, 'name' => 'Меню', 'item' => origin('/menu/')];
-        } elseif (str_starts_with($path, '/blog/') && $path !== '/blog/') {
-            $crumbs[] = ['@type' => 'ListItem', 'position' => 2, 'name' => 'Блог', 'item' => origin('/blog/')];
+        $crumbs = [];
+        foreach (['/' => 'Главная'] + $parents + [$path => $schema['name'] ?? $title] as $location => $name) {
+            $crumbs[] = ['@type' => 'ListItem', 'position' => count($crumbs) + 1, 'name' => $name, 'item' => origin($location)];
         }
-        $crumbs[] = ['@type' => 'ListItem', 'position' => count($crumbs) + 1, 'name' => $title, 'item' => $canonical];
         $graph[] = ['@type' => 'BreadcrumbList', 'itemListElement' => $crumbs];
     }
     $receipt = str_starts_with($path, '/zakaz/gotovo/') && http_response_code() !== 404;
@@ -103,9 +100,9 @@ function web_page(string $path, string $title, string $description, string $main
 <meta property="og:image" content="<?= e($image) ?>">
 <meta property="og:url" content="<?= e($canonical) ?>">
 <link rel="icon" href="/assets/flame.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/store.css?v=3">
-<?php if ($path === '/'): ?><link rel="preload" href="/assets/hero.webp" as="image" fetchpriority="high"><?php endif ?>
-<script src="/assets/store.js?v=3" defer></script>
+<link rel="stylesheet" href="/assets/store.css?v=4">
+<?php if ($path === '/'): ?><link rel="preload" href="/assets/hero-grill.webp" as="image" fetchpriority="high"><?php endif ?>
+<script src="/assets/store.js?v=4" defer></script>
 <?php if ($path === '/kabinet/' && customer_phone() === '' && sms_login_enabled($settings)): ?>
 <script src="https://smartcaptcha.cloud.yandex.ru/captcha.js" defer></script>
 <?php endif ?>
@@ -137,10 +134,11 @@ function web_page(string $path, string $title, string $description, string $main
 <?= $main ?>
 </main>
 <footer class="site-footer">
-<div class="wrapper footer-contact">
-<div><strong>Есть вопрос по заказу?</strong><span><?= e(showroom($settings)) ?></span></div>
-<a class="footer-phone" href="tel:<?= TEL ?>"><?= PHONE ?></a><div class="social"><?= messengers($settings) ?></div>
-</div>
+<div class="footer-band"><div class="wrapper footer-contact">
+<div><strong>Связаться с нами</strong><span><?= e(showroom($settings)) ?></span></div>
+<a class="footer-phone" href="tel:<?= TEL ?>"><?= svg('phone') ?> <?= PHONE ?></a><div class="social"><?= messengers($settings) ?></div>
+<a class="button outline" href="/kontakty/">Все контакты</a>
+</div></div>
 <div class="wrapper footer-grid">
 <div><?= brand() ?><p>Шашлык и сеты с доставкой по Москве</p></div>
 <div><strong>Меню и доставка</strong><a href="/menu/">Меню</a><a href="/dostavka/">Доставка и оплата</a><a href="/kabinet/">Мои заказы</a><a href="/blog/">Блог</a></div>
@@ -162,11 +160,16 @@ function review_widget(array $settings): string
         ($badge ? '<iframe title="Рейтинг в Яндекс Бизнесе" src="https://yandex.ru/sprav/widget/rating-badge/' . e($badge) . '?type=rating" width="150" height="50" loading="lazy" referrerpolicy="no-referrer"></iframe>' : '');
 }
 
-function heading(string $title, string $description, string $parent = ''): void
+function heading(string $title, string $description, array $parents = []): void
 {
     ?>
 <section class="wrapper page-intro">
-<p class="breadcrumbs"><a href="/">Главная</a> <span>›</span> <?= $parent === 'menu' ? '<a href="/menu/">Меню</a> <span>›</span> ' : ($parent === 'blog' ? '<a href="/blog/">Блог</a> <span>›</span> ' : '') ?><?= e($title) ?></p>
+<nav class="breadcrumbs" aria-label="Хлебные крошки"><ol>
+<?php foreach (['/' => 'Главная'] + $parents as $path => $label): ?>
+<li><a href="<?= e($path) ?>"><?= e($label) ?></a></li>
+<?php endforeach ?>
+<li aria-current="page"><?= e($title) ?></li>
+</ol></nav>
 <h1><?= e($title) ?></h1>
 <p><?= e($description) ?></p>
 </section>
@@ -254,10 +257,10 @@ function delivery_table(): void
     <?php
 }
 
-function inquiry_form(string $type): void
+function inquiry_form(string $type, bool $panel = true): void
 {
     ?>
-<form class="form panel" action="/inquiry/" method="post">
+<form class="form<?= $panel ? ' panel' : '' ?>" action="/inquiry/" method="post">
 <input type="hidden" name="type" value="<?= e($type) ?>">
 <?= label('name', 'Имя') ?><?= label('phone', 'Телефон', 'tel', '', $type !== 'review') ?>
 <?php if ($type !== 'callback'): ?><label><?= $type === 'review' ? 'Отзыв' : 'Сообщение' ?><textarea name="comment" rows="4" maxlength="1500" required></textarea></label><?php endif ?>

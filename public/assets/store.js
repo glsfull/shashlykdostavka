@@ -64,39 +64,31 @@ if (geo && 'geolocation' in navigator) {
 const video = document.querySelector('.hero-video');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 if (video && 'IntersectionObserver' in window) {
-    let finished = false;
-    let timer;
-    const finish = () => {
-        finished = true;
-        clearTimeout(timer);
-        video.pause();
-        video.classList.remove('playing');
-        observer.disconnect();
+    let visible = false;
+    const showPoster = () => video.classList.remove('playing');
+    const sync = () => {
+        if (!visible || document.hidden || reduced.matches || navigator.connection?.saveData) {
+            video.pause();
+            showPoster();
+            return;
+        }
+        if (!video.src) video.src = video.dataset.src;
+        video.play().catch(showPoster);
     };
     const observer = new IntersectionObserver(([entry]) => {
-        if (finished || reduced.matches || navigator.connection?.saveData) return;
-        if (entry.isIntersecting && !video.src) {
-            video.src = video.dataset.src;
-            video.play().then(() => {
-                if (finished) return;
-                video.classList.add('playing');
-                timer = setTimeout(finish, 4700);
-            }).catch(finish);
-        } else if (!entry.isIntersecting && video.src) {
-            finish();
-        }
-    });
+        visible = entry.isIntersecting;
+        sync();
+    }, {threshold: 0.1});
     const defer = () => {
-        if (finished || reduced.matches) return;
         if ('requestIdleCallback' in window) requestIdleCallback(() => observer.observe(video));
         else setTimeout(() => observer.observe(video), 300);
     };
+    video.addEventListener('playing', () => video.classList.add('playing'));
+    video.addEventListener('error', showPoster);
+    document.addEventListener('visibilitychange', sync);
+    reduced.addEventListener('change', sync);
     if (document.readyState === 'complete') defer();
     else window.addEventListener('load', defer, {once: true});
-    reduced.addEventListener('change', () => {
-        if (reduced.matches && video.src) finish();
-        else defer();
-    });
 }
 
 const consent = document.getElementById('analytics-consent');

@@ -14,6 +14,21 @@ const CATEGORIES = [
 const MEATS = ['svinina' => 'Свинина', 'kuritsa' => 'Курица', 'baranina' => 'Баранина', 'assorti' => 'Ассорти', 'bez-myasa' => 'Без мяса'];
 const MARINADES = ['spices' => 'Специи', 'vinegar' => 'Уксусный', 'lemon' => 'Лимонный', 'home' => 'Домашний', 'mix' => 'Ассорти', 'none' => 'Без маринада'];
 
+// Keep the stored product identifiers and existing links valid when the public URL changes.
+const PRODUCT_URL_SLUGS = [
+    'svinina-specii' => 'shashlyk-iz-svinoj-shei',
+    'kavkazskiy' => 'shashlyk-po-kavkazski',
+    'kuritsa-specii' => 'kurinyj-shashlyk-na-pripravah',
+    'baranina-specii' => 'shashlyk-iz-baraniny-na-pripravah',
+    'svinina-uksus' => 'shashlyk-iz-svininy-v-uksuse',
+    'kuritsa-limon' => 'kurinyj-shashlyk-na-limone',
+    'svinina-limon' => 'shashlyk-iz-svininy-na-limone',
+    'svinina-domashnyaya' => 'shashlyk-iz-svininy-po-domashnemu',
+    'sous' => 'tomatnyj-sous',
+    'kartofel' => 'kartofel-na-uglyah',
+    'mors' => 'yagodnyj-mors',
+];
+
 const INITIAL_PRODUCTS = [
     ['mangal-set', 'Сет «Большой мангал»', 'sety', 'assorti', 'mix', '1 200 г', 2490, 'set', 'Шашлык из свинины и курицы, купаты, маринованный лук, лаваш и соус. Набор на 3–4 гостей.'],
     ['svinina-specii', 'Шашлык из свиной шеи', 'na-pripravah', 'svinina', 'spices', '250 г', 690, 'pork', 'Свинина с паприкой, чёрным перцем и травами. Подаём с маринованным луком.'],

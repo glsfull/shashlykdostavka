@@ -11,8 +11,8 @@ function home(): array
     ob_start();
     ?>
 <section class="hero">
-<img class="hero-photo" src="/assets/hero.webp" alt="" width="1440" height="960" fetchpriority="high">
-<video class="hero-video" muted loop playsinline preload="none" poster="/assets/hero.webp" data-src="/assets/grill.webm" aria-hidden="true"></video>
+<img class="hero-photo" src="/assets/hero-grill.webp" alt="" width="1280" height="720" fetchpriority="high">
+<video class="hero-video" muted loop playsinline preload="none" data-src="/assets/mangal-hero.webm" aria-hidden="true"></video>
 <div class="hero-shade"></div>
 <div class="wrapper hero-content">
 <p class="eyebrow"><?= svg('pin') ?> Москва и ближнее Подмосковье</p>
@@ -44,6 +44,16 @@ function home(): array
 <article class="panel"><h3><a href="/menu/po-domashnemu/">По-домашнему</a></h3><p>Свинина и баранина с луком, кориандром и мягкими специями.</p></article>
 </div>
 </div></section>
+<section class="wrapper section split home-feature">
+<div><h2>Готовый шашлык домой или в офис</h2>
+<p>В меню можно собрать обед из одной порции мяса и гарнира или заказать готовый шашлык для общего стола. Куриное бедро подойдёт к картофелю и лавашу, а баранину удобно подать с томатным соусом и луком.</p>
+<p>Для офиса выбирайте порции по отдельности, если важно раздать блюда быстро. Для семейного стола начните с ассорти и проверьте вес мяса в составе сета.</p>
+<p class="content-links"><a href="/menu/">Выбрать готовый шашлык</a><a href="/menu/sety/">Сеты на компанию</a></p></div>
+<div><h2>Что добавить к шашлыку</h2>
+<p>Лаваш можно подать к сету или завернуть в него мясо вместе с луком. Картофель на углях дополняет пряное блюдо, томатный соус можно разложить по порциям, а ягодный морс взять к общему заказу.</p>
+<p>Если в сете уже есть лаваш и соус, загляните в состав перед оформлением. Вес мяса, добавок и общий вес набора указаны отдельно.</p>
+<p class="content-links"><a href="/menu/dopolneniya/">Гарниры, лаваш и напитки</a><a href="/menu/kupaty/">Купаты на углях</a></p></div>
+</section>
 <section class="delivery-strip">
 <div class="wrapper section"><div class="section-header"><h2>Доставляем по Москве?</h2><a class="section-link" href="/dostavka/">Проверить зону <?= svg('arrow') ?></a></div>
 <p>Выберите зону или уточните адрес у менеджера.</p>
@@ -101,7 +111,8 @@ function menu_page(string $category): array
     }
     $products = rows('SELECT * FROM products' . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . ' ORDER BY available DESC, id', $params);
     ob_start();
-    heading($title, $description, $category !== '' ? 'menu' : '');
+    $parents = $category !== '' ? ['/menu/' => 'Меню'] : [];
+    heading($title, $description, $parents);
     ?>
 <section class="wrapper content">
 <?php categories($category); ?>
@@ -116,21 +127,25 @@ function menu_page(string $category): array
 <p class="content-links"><a href="/dostavka/">Доставка и оплата</a><a href="/blog/kak-vybrat-set/">Как выбрать сет</a></p>
 </section>
     <?php
-    return [$title, $description, ob_get_clean(), [], $meat || $marinade || $sets];
+    return [$title, $description, ob_get_clean(), [], $meat || $marinade || $sets, $parents];
 }
 
 function product_page(array $product): array
 {
-    $title = $product['name'];
-    $description = $product['description'] . ' ' . $product['weight'] . ', ' . money($product['price']) . '.';
+    $name = $product['name'];
+    $title = $name . ' с доставкой по Москве';
+    $summary = preg_split('/(?<=[.!?])\s+/u', trim($product['description']), 2, PREG_SPLIT_NO_EMPTY)[0] ?? '';
+    $serving = $product['weight'] . ', ' . money($product['price']);
+    $description = "$name — $serving. " . ($summary !== '' ? rtrim($summary, '.!?') . '. ' : '') . 'Доставка по Москве.';
     $image = product_image($product);
     $category = '/menu/' . $product['category'] . '/';
+    $parents = ['/menu/' => 'Меню', $category => CATEGORIES[$product['category']][1]];
     $profile = dish_details($product);
     ob_start();
-    heading($title, $description, 'menu');
+    heading($name, $serving . '. Доставка по Москве.', $parents);
     ?>
 <section class="wrapper content split">
-<div class="product-photo"><?php if ($image): menu_photo($image, $title, 640, 460); else: ?><?= svg('flame') ?><?php endif ?></div>
+<div class="product-photo"><?php if ($image): menu_photo($image, $name, 640, 460); else: ?><?= svg('flame') ?><?php endif ?></div>
 <div class="panel product-details">
 <p class="eyebrow"><?= e(CATEGORIES[$product['category']][0]) ?> · <?= e($product['weight']) ?></p>
 <p class="price"><?= money($product['price']) ?></p>
@@ -150,7 +165,7 @@ function product_page(array $product): array
 <p class="content-links"><a href="<?= e($category) ?>">Все блюда категории</a><a href="/dostavka/">Условия доставки</a></p>
 </div></section>
 <?php if ($profile['detail'] || $profile['composition'] || $profile['energy'] !== null): ?>
-<section class="wrapper content prose dish-profile">
+<section class="wrapper content dish-profile">
 <?php if ($profile['detail']): ?><h2>О блюде</h2><?php foreach (preg_split('/\R\h*\R/', $profile['detail']) as $paragraph): ?><p><?= e($paragraph) ?></p><?php endforeach ?><?php endif ?>
 <?php if ($profile['composition']): ?><h2>Состав<?= $product['category'] === 'sety' ? ' и вес порций' : '' ?></h2><p><?= e($profile['composition']) ?></p><?php endif ?>
 <?php if ($profile['energy'] !== null): ?>
@@ -162,8 +177,13 @@ function product_page(array $product): array
 <?php endif ?>
 </section>
 <?php endif ?>
+<?php if ($related = rows('SELECT * FROM products WHERE category = ? AND id != ? AND available = 1 ORDER BY id LIMIT 4', [$product['category'], $product['id']])): ?>
+<section class="wrapper section related-dishes"><div class="section-header"><h2>Другие блюда категории</h2>
+<a class="section-link" href="<?= e($category) ?>">Смотреть все <?= svg('arrow') ?></a></div>
+<?php cards($related); ?></section>
+<?php endif ?>
     <?php
-    $schema = ['@type' => 'Product', 'name' => $title, 'description' => $product['description'], 'sku' => $product['slug'],
+    $schema = ['@type' => 'Product', 'name' => $name, 'description' => $product['description'], 'sku' => $product['slug'],
         'category' => CATEGORIES[$product['category']][0], 'url' => origin(product_url($product)),
         'offers' => ['@type' => 'Offer', 'url' => origin(product_url($product)), 'priceCurrency' => 'RUB',
             'price' => $product['price'], 'availability' => orders_enabled() && $product['available']
@@ -171,7 +191,7 @@ function product_page(array $product): array
     if ($image) {
         $schema['image'] = origin($image);
     }
-    return [$title, $description, ob_get_clean(), $schema];
+    return [$title, $description, ob_get_clean(), $schema, false, $parents];
 }
 
 function static_page(string $path): array
@@ -179,8 +199,11 @@ function static_page(string $path): array
     [$title, $description] = PAGES[$path];
     $settings = settings();
     ob_start();
+    if ($path === '/kontakty/') {
+        echo '<div class="contact-page">';
+    }
     heading($title, $description);
-    echo '<section class="wrapper content prose">';
+    echo '<section class="wrapper content' . ($path === '/kontakty/' ? '' : ' prose') . '">';
     switch ($path) {
         case '/dostavka/': ?>
 <h2>Зоны доставки</h2><?php delivery_table(); ?>
@@ -190,13 +213,28 @@ function static_page(string $path): array
         <?php break; case '/o-kompanii/': ?>
 <h2>Мясо на углях и четыре маринада</h2><p>«Шашлык доставка» — меню блюд с мангала, купатов и сетов по Москве. В карточках указан состав блюда, вес порции и цена. В ассортименте есть пряный, уксусный, лимонный и домашний маринады.</p>
 <p>Подбираете сет на компанию? <a href="/blog/kak-vybrat-set/">Посмотрите гид по порциям</a>. Ингредиенты, аллергены и условия заказа можно <a href="/kontakty/">уточнить у менеджера</a>.</p>
-<p>Иллюстрации показывают пример подачи. Фрагмент видео на главной — <a href="https://commons.wikimedia.org/wiki/File:Yang_rou_chuan.webm">Yang rou chuan</a>, Elissinha, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Фрагмент кадрирован и скорректирован по цвету.</p>
+<p>Иллюстрации и анимация на главной показывают пример приготовления и подачи.</p>
         <?php break; case '/kontakty/': ?>
-<div class="split"><div><p class="contact-number"><a href="tel:<?= TEL ?>"><?= PHONE ?></a></p><div class="social"><?= messengers($settings) ?></div>
-<p>Шоурум · <?= e(showroom($settings)) ?></p>
-<p><?= e(($settings['hours'] ?? '') ?: 'Время визита и доставки уточняйте у менеджера.') ?></p><p><a href="/dostavka/">Зоны и цены доставки</a></p></div>
-<div><h2>Заказать звонок</h2><?php if (orders_enabled()) { inquiry_form('callback'); } ?>
-<h2>Задать вопрос</h2><?php if (orders_enabled()) { inquiry_form('message'); } else { echo '<p>По вопросам о меню и доставке позвоните нам.</p>'; } ?></div></div>
+<div class="split contact-grid">
+<section class="panel contact-card">
+<h2><?= svg('phone') ?> Связь по заказам</h2>
+<p><a class="contact-number" href="tel:<?= TEL ?>"><?= PHONE ?></a></p>
+<p>Уточните состав блюда, условия доставки или статус заказа.</p>
+<div class="social"><?= messengers($settings) ?></div>
+</section>
+<section class="panel contact-card">
+<h2><?= svg('pin') ?> Шоурум</h2>
+<address><?= e(showroom($settings)) ?></address>
+<p><?= e(($settings['hours'] ?? '') ?: 'Время визита и доставки уточняйте у менеджера.') ?></p>
+<p><a href="/dostavka/">Зоны и цены доставки</a></p>
+</section>
+</div>
+<?php if (orders_enabled()): ?>
+<div class="split contact-grid contact-forms">
+<section class="panel contact-card"><h2>Заказать звонок</h2><?php inquiry_form('callback', false); ?></section>
+<section class="panel contact-card"><h2>Задать вопрос</h2><?php inquiry_form('message', false); ?></section>
+</div>
+<?php endif ?>
         <?php break; case '/otzyvy/': ?>
 <p><?= review_widget($settings) ?></p>
 <?php foreach (rows('SELECT name, comment, created FROM inquiries WHERE type = ? AND approved = 1 ORDER BY id DESC LIMIT 50', ['review']) as $review): ?>
@@ -221,6 +259,9 @@ function static_page(string $path): array
         <?php break;
     }
     echo '</section>';
+    if ($path === '/kontakty/') {
+        echo '</div>';
+    }
     return [$title, $description, ob_get_clean()];
 }
 
@@ -240,7 +281,8 @@ function article_page(string $slug): array
 {
     [$title, $description, $link, $sections] = ARTICLES[$slug];
     ob_start();
-    heading($title, $description, 'blog');
+    $parents = ['/blog/' => 'Блог'];
+    heading($title, $description, $parents);
     echo '<article class="wrapper content prose"><p>' . article_reading_minutes($sections) . ' мин чтения</p>';
     $images = [];
     foreach ($sections as [$heading, $image, $caption, $text]) {
@@ -256,7 +298,7 @@ function article_page(string $slug): array
     return [$title, $description, ob_get_clean(), [
         '@type' => 'Article', 'headline' => $title, 'description' => $description, 'image' => $images[0],
         'author' => ['@type' => 'Organization', '@id' => origin('/#restaurant'), 'name' => BRAND],
-    ]];
+    ], false, $parents];
 }
 
 function cart_page(): array
